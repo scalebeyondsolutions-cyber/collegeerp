@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Without Supabase credentials the app opens in **Demo data** mode. Select a preview role at sign-in to explore the menus and sample records. Demo edits are saved in browser local storage and are not shared with other users.
+The app requires Supabase credentials to sign in. It does not provide a role selector or a demo-login bypass.
 
 ## Supabase setup
 
@@ -49,12 +49,14 @@ The database migration seeds the complete menu/page catalog and the global roles
 
 ## Deploy to Vercel
 
-Import this project into Vercel (or run `npx vercel`) and configure these project environment variables:
+Import this project into Vercel (or run `npx vercel`) and configure these project environment variables for **Production**, and for **Preview/Development** if those deployments are used:
 
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
 
 Vercel uses `npm run build`, publishes `dist`, and applies the SPA rewrite in `vercel.json`. Never put the Supabase service-role key in Vercel's `VITE_*` variables or in browser code.
+
+Vite embeds `VITE_*` values at build time. After adding or changing either value in Vercel, redeploy the project so a new frontend build includes them. If the sign-in page says Supabase is not configured, check the exact variable names above and confirm they are enabled for the deployment environment.
 
 ## Implemented screens
 

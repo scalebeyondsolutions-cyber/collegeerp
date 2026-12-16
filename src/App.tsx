@@ -77,6 +77,7 @@ function App() {
   const [user, setUser] = useState<AppUser | null>(null)
   const [mustChangePassword, setMustChangePassword] = useState(false)
   const [loginError, setLoginError] = useState('')
+  const [signingIn, setSigningIn] = useState(false)
   const [page, setPage] = useState<PageKey>('Organizations')
   const [collapsed, setCollapsed] = useState(true)
   const [expanded, setExpanded] = useState('TIME TABLE')
@@ -167,42 +168,50 @@ function App() {
   const login = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setLoginError('')
-    const form = new FormData(event.currentTarget)
     if (!supabase) {
-      const selectedRole = String(form.get('role'))
-      const role = selectedRole === 'college_admin' ? 'College Admin' : selectedRole === 'teacher' ? 'Teacher' : selectedRole === 'student' ? 'Student' : 'Super Admin'
-      const name = role === 'Super Admin' ? 'Alex Morgan' : role === 'Teacher' ? 'Meera Iyer' : role === 'Student' ? 'Aarav Sharma' : role
-      setUser({ name, role, college: 'college-1', className: 'I B.Sc Computer Science', section: 'A' })
-      setPage(role === 'Super Admin' ? 'Organizations' : 'Dashboard')
+      setLoginError('Supabase is not configured in this deployment. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to the Vercel project settings, then redeploy.')
       return
     }
+    const form = new FormData(event.currentTarget)
     const enteredLogin = String(form.get('email')).trim()
-    const email = enteredLogin.includes('@') ? enteredLogin : `admin.${enteredLogin.replace(/^admin\./i, '').toLowerCase().replace(/[^a-z0-9.-]/g, '-') }@collegeerp.app`
-    const { error } = await supabase.auth.signInWithPassword({ email, password: String(form.get('password')) })
-    if (error) {
-      setLoginError(error.message)
-      return
+    const email = enteredLogin.includes('@') ? enteredLogin : `admin.${enteredLogin.replace(/^admin\./i, '').toLowerCase().replace(/[^a-z0-9.-]/g, '-')}@collegeerp.app`
+    setSigningIn(true)
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password: String(form.get('password')) })
+      if (error) {
+        setLoginError(error.message)
+        return
+      }
+      const { data: authData, error: authError } = await supabase.auth.getUser()
+      if (authError || !authData.user) {
+        setLoginError(authError?.message ?? 'Supabase did not return a signed-in user.')
+        await supabase.auth.signOut()
+        return
+      }
+      const { data: profile, error: profileError } = await supabase.from('profiles').select('full_name,role,role_id,college_id,class_name,section').eq('id', authData.user.id).single()
+      if (profileError || !profile) {
+        setLoginError(profileError?.message ?? 'Your account does not have an assigned role.')
+        await supabase.auth.signOut()
+        return
+      }
+      const { data: rolePages, error: rolePagesError } = profile.role_id
+        ? await supabase.from('role_pages').select('page_name').eq('role_id', profile.role_id)
+        : { data: [], error: null }
+      if (rolePagesError) {
+        setLoginError(`Unable to load your role permissions: ${rolePagesError.message}`)
+        await supabase.auth.signOut()
+        return
+      }
+      const allowedPages = rolePages?.map((row) => row.page_name) ?? []
+      const role = profile.role === 'super_admin' ? 'Super Admin' : profile.role === 'teacher' ? 'Teacher' : profile.role === 'student' ? 'Student' : 'College Admin'
+      setMustChangePassword(authData.user.app_metadata.must_change_password === true)
+      setUser({ name: profile.full_name || enteredLogin, role, college: profile.college_id, className: profile.class_name, section: profile.section, allowedPages, roleId: profile.role_id })
+      setPage(role === 'Super Admin' ? 'Organizations' : 'Dashboard')
+    } catch (caught) {
+      setLoginError(caught instanceof Error ? caught.message : 'Unable to sign in. Check your connection and try again.')
+    } finally {
+      setSigningIn(false)
     }
-    const { data: authData } = await supabase.auth.getUser()
-    const { data: profile, error: profileError } = await supabase.from('profiles').select('full_name,role,role_id,college_id,class_name,section').eq('id', authData.user?.id).single()
-    if (profileError || !profile) {
-      setLoginError(profileError?.message ?? 'Your account does not have an assigned role.')
-      await supabase.auth.signOut()
-      return
-    }
-    const { data: rolePages, error: rolePagesError } = profile.role_id
-      ? await supabase.from('role_pages').select('page_name').eq('role_id', profile.role_id)
-      : { data: [], error: null }
-    if (rolePagesError) {
-      setLoginError(`Unable to load your role permissions: ${rolePagesError.message}`)
-      await supabase.auth.signOut()
-      return
-    }
-    const allowedPages = rolePages?.map((row) => row.page_name) ?? []
-    const role = profile.role === 'super_admin' ? 'Super Admin' : profile.role === 'teacher' ? 'Teacher' : profile.role === 'student' ? 'Student' : 'College Admin'
-    setMustChangePassword(authData.user?.app_metadata.must_change_password === true)
-    setUser({ name: profile.full_name || enteredLogin, role, college: profile.college_id, className: profile.class_name, section: profile.section, allowedPages, roleId: profile.role_id })
-    setPage(role === 'Super Admin' ? 'Organizations' : 'Dashboard')
   }
 
   const signOut = async () => {
@@ -356,15 +365,11 @@ function App() {
           <h1>Welcome back</h1>
           <p>Sign in to your campus workspace.</p>
           <form onSubmit={login} className="login-form">
-            {isSupabaseConfigured ? <>
-              <label>Email or admin code<input name="email" type="text" placeholder="you@college.edu or admin.collegecode" required /></label>
-              <label>Password<input name="password" type="password" placeholder="Enter your password" required /></label>
-            </> : <>
-              <label>Preview role<select name="role"><option value="super_admin">Super Admin</option><option value="college_admin">College Admin</option><option value="teacher">Teacher</option><option value="student">Student</option></select></label>
-              <div className="demo-hint"><ShieldCheck size={16} /> Demo mode — connect Supabase to enable secure sign-in.</div>
-            </>}
+            <label>Email or admin code<input name="email" type="text" placeholder="you@college.edu or admin.collegecode" required /></label>
+            <label>Password<input name="password" type="password" placeholder="Enter your password" required /></label>
+            {!isSupabaseConfigured && <div className="demo-hint"><ShieldCheck size={16} /> Supabase is not configured for this build. Add the Vite environment variables in Vercel and redeploy to enable sign-in.</div>}
             {loginError && <div className="form-error">{loginError}</div>}
-            <button className="button button-primary full-button" type="submit">Sign in <ArrowRight size={16} /></button>
+            <button className="button button-primary full-button" type="submit" disabled={!isSupabaseConfigured || signingIn}>{signingIn ? 'Signing in…' : 'Sign in'} <ArrowRight size={16} /></button>
           </form>
           <div className="login-foot"><ShieldCheck size={15} /> Secure access for your campus community</div>
         </section>
@@ -426,7 +431,7 @@ function App() {
       <main className="main-panel">
         <header className="topbar">
         <div className="topbar-left"><button className="mobile-menu icon-button" onClick={() => setCollapsed(false)} aria-label="Open navigation"><Menu size={19} /></button><div className="breadcrumb"><span>Workspace</span><ChevronRight size={14} /><strong>{pageTitle}</strong></div></div>
-          <div className="topbar-actions"><span className={`connection ${isSupabaseConfigured ? 'connected' : ''}`}><i />{isSupabaseConfigured ? 'Connected' : 'Demo data'}</span><button className="icon-button" aria-label="Notifications"><Bell size={18} /></button><div className="top-avatar">{user.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</div></div>
+          <div className="topbar-actions"><span className="connection connected"><i />Connected</span><button className="icon-button" aria-label="Notifications"><Bell size={18} /></button><div className="top-avatar">{user.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</div></div>
         </header>
 
         <div className="content-area">
