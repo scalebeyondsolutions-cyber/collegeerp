@@ -1,1 +1,36 @@
-Removed All 
+Create a Project CollegeERP by using ReactJS (hosted in vercel), MySQL (hosted in tidb) 
+
+
+table:
+Modules
+Pages
+Roles
+Roles_Pages
+Users
+
+In this system, there will be user defined modules (module tabel) and pages will be selected under each modules
+
+store all pages in pages table. and user will create a role 
+
+this is a role based system. based on the user login and password and roles pages will be loaded.
+
+
+This app has
+		System Settings
+			Roles
+			Users
+			Master Data
+		App Settings
+			Course
+
+		Students
+			Add Student
+			Student
+
+
+
+
+
+
+
+
