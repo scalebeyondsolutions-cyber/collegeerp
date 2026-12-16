@@ -1,5 +1,0 @@
-[functions.create-college-admin]
-verify_jwt = true
-
-[functions.change-own-password]
-verify_jwt = true
