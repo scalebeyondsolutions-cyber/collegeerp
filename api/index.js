@@ -540,7 +540,10 @@ export default async function handler(req, res) {
       : ["ER_NO_REFERENCED_ROW_2", "ER_ROW_IS_REFERENCED_2"].includes(error.code) ? "This record is in use or a related record no longer exists."
       : ["ER_NO_SUCH_TABLE", "ER_BAD_FIELD_ERROR"].includes(error.code) ? "The database schema is missing or outdated. Apply the required schema scripts."
       : error.code === "ER_ACCESS_DENIED_ERROR" ? "Database authentication failed. Verify DB_USER and DB_PASSWORD."
+      : ["ER_TABLEACCESS_DENIED_ERROR", "ER_COLUMNACCESS_DENIED_ERROR", "ER_SPECIFIC_ACCESS_DENIED_ERROR"].includes(error.code)
+        ? "The database account lacks permission to read required CollegeERP data. Grant it SELECT access to the application database."
       : ["ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "PROTOCOL_CONNECTION_LOST"].includes(error.code) ? "Could not connect to TiDB. Verify DB_HOST, DB_PORT, and network access."
+      : error.code ? `The request could not be completed (${error.code}). Check the Vercel function logs.`
       : "The request could not be completed.";
     json(res, status, { error: message });
   }
