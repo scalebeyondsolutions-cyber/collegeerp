@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createSession, requirePage, requireUser } from "../lib/api.js";
 import { routePath } from "../api/index.js";
+import { handlePlatformRoutes } from "../lib/platform.js";
 
 const schema = await readFile(new URL("../database/schema.sql", import.meta.url), "utf8");
 
@@ -79,6 +80,42 @@ test("missing session secret reports the required Vercel configuration", () => {
   } finally {
     if (originalSecret === undefined) delete process.env.SESSION_SECRET;
     else process.env.SESSION_SECRET = originalSecret;
+  }
+});
+
+test("organization and college pagination use validated literal offsets", async () => {
+  process.env.SESSION_SECRET = "test-session-secret-with-at-least-32-characters";
+  const token = createSession({ id: 1 });
+  for (const resource of ["organizations", "colleges"]) {
+    const calls = [];
+    const db = {
+      async execute(sql, params = []) {
+        calls.push({ sql, params });
+        if (sql.includes("SELECT u.id, u.organization_id")) {
+          return [[{
+            id: 1, organization_id: null, college_id: null, username: null,
+            name: "Platform Admin", email: "root@example.test", role_id: 1,
+            is_active: 1, must_change_password: 0, role_name: "Superadmin",
+            is_system_admin: 1,
+          }]];
+        }
+        if (sql.includes("SELECT COUNT(*) AS total")) return [[{ total: 0 }]];
+        return [[]];
+      },
+    };
+    const res = response();
+    await handlePlatformRoutes(
+      db,
+      { headers: { cookie: `collegeerp_session=${token}` }, url: "/api", method: "GET" },
+      res,
+      [resource],
+      "GET",
+    );
+
+    const pageQuery = calls.find(({ sql }) => sql.includes("LIMIT 25 OFFSET"));
+    assert.match(pageQuery.sql, /LIMIT 25 OFFSET 0$/);
+    assert.equal(pageQuery.params.length, 2);
+    assert.equal(res.statusCode, 200);
   }
 });
 
