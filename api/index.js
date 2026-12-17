@@ -52,7 +52,9 @@ async function bootstrap(db, req, res) {
     const [[role]] = await connection.query(
       "SELECT id, name, is_system_admin FROM roles WHERE name = 'Superadmin' AND is_system_admin = TRUE AND college_id IS NULL LIMIT 1 FOR UPDATE",
     );
-    if (!role) throw new Error("Administrator role is missing. Import database/schema.sql first.");
+    if (!role) {
+      throw Object.assign(new Error("Superadmin role is missing. Import database/schema.sql first."), { status: 503 });
+    }
     const [[count]] = await connection.query("SELECT COUNT(*) AS count FROM users");
     if (Number(count.count) !== 0) {
       await connection.rollback();
@@ -64,9 +66,10 @@ async function bootstrap(db, req, res) {
       "INSERT INTO users (name, email, password_hash, role_id) VALUES (?, ?, ?, ?)",
       [name, email, hash, role.id],
     );
-    await connection.commit();
     const user = { id: Number(result.insertId), name, email, role_id: Number(role.id), role_name: role.name, is_system_admin: true };
-    json(res, 201, { user: publicUser(user) }, { "Set-Cookie": sessionCookie(createSession(user)) });
+    const cookie = sessionCookie(createSession(user));
+    await connection.commit();
+    json(res, 201, { user: publicUser(user) }, { "Set-Cookie": cookie });
   } catch (error) {
     await connection.rollback();
     if (error.code === "ER_DUP_ENTRY") throw Object.assign(new Error("An account already uses that email."), { status: 409 });
@@ -535,6 +538,9 @@ export default async function handler(req, res) {
     const message = error.status ? error.message
       : error.code === "ER_DUP_ENTRY" ? "A record with that value already exists."
       : ["ER_NO_REFERENCED_ROW_2", "ER_ROW_IS_REFERENCED_2"].includes(error.code) ? "This record is in use or a related record no longer exists."
+      : ["ER_NO_SUCH_TABLE", "ER_BAD_FIELD_ERROR"].includes(error.code) ? "The database schema is missing or outdated. Apply the required schema scripts."
+      : error.code === "ER_ACCESS_DENIED_ERROR" ? "Database authentication failed. Verify DB_USER and DB_PASSWORD."
+      : ["ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "PROTOCOL_CONNECTION_LOST"].includes(error.code) ? "Could not connect to TiDB. Verify DB_HOST, DB_PORT, and network access."
       : "The request could not be completed.";
     json(res, status, { error: message });
   }

@@ -68,6 +68,20 @@ test("API entry point restores forwarded route and query parameters", () => {
   assert.equal(req.url, "/api/organizations?search=North%20College&page=2");
 });
 
+test("missing session secret reports the required Vercel configuration", () => {
+  const originalSecret = process.env.SESSION_SECRET;
+  delete process.env.SESSION_SECRET;
+  try {
+    assert.throws(
+      () => createSession({ id: 1 }),
+      (error) => error.status === 500 && /SESSION_SECRET/.test(error.message),
+    );
+  } finally {
+    if (originalSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = originalSecret;
+  }
+});
+
 test("seeded page catalog includes platform, academic, attendance, and portal pages without duplicate slugs", () => {
   const pages = seededPages(schema);
   const slugs = pages.map((page) => page.slug);
