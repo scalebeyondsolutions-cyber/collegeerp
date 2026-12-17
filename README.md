@@ -1,24 +1,35 @@
 # CollegeERP
 
-CollegeERP is a React application with Vercel serverless API routes and a TiDB Cloud (MySQL-compatible) database. It includes initial administrator setup, sign-in, role-based page navigation, user and role management, module/page configuration, course records, and student records.
+CollegeERP is a React application with Vercel serverless API routes and TiDB Cloud (MySQL-compatible) storage.
 
 ## Database setup
 
-1. Create a TiDB Cloud cluster and database user.
-2. Run [`database/schema.sql`](./database/schema.sql) in the TiDB SQL editor. It creates the required `modules`, `pages`, `roles`, `roles_pages`, and `users` tables, plus `courses` and `students` for the supplied screens. It also seeds the default navigation and the system Administrator role.
-3. Configure these environment variables in Vercel (and locally when using Vercel CLI):
-   - `DB_HOST`, `DB_PORT` (usually `4000`), `DB_USER`, `DB_PASSWORD`, `DB_NAME`
-   - `DB_SSL=true`
-   - `SESSION_SECRET`: a private random value of at least 32 characters
-4. Import the repository into Vercel and deploy. Vercel builds the React client and exposes the `api/` serverless function.
-5. On first visit, create the initial administrator account. There is no default username or password.
+For a new database, run [`database/schema.sql`](./database/schema.sql). It creates the platform, tenant, role/page, course/student, and timetable tables and seeds the requested module/page catalog. The initial setup screen creates the first **Superadmin**; there is no hard-coded Superadmin login.
 
-## Local development
+If you already installed the earlier CollegeERP schema, back up your database, run [`database/upgrade-existing.sql`](./database/upgrade-existing.sql) once, then run `database/schema.sql` to seed the new catalog and Superadmin page access.
 
-Install dependencies with `npm install`. Copy `.env.example` to `.env.local` and add your TiDB values, then run `npx vercel dev` to serve both the client and API locally. `npm run dev` starts only the Vite client; API calls require the Vercel development server.
+Configure these environment variables in Vercel:
 
-## Access model
+- `DB_HOST`, `DB_PORT` (usually `4000`), `DB_USER`, `DB_PASSWORD`, `DB_NAME`
+- `DB_SSL=true`
+- `SESSION_SECRET`: a private random value of at least 32 characters
 
-Administrators can create roles and select pages for each role. User navigation is assembled from those assignments, and API routes enforce the same page access. The seeded Administrator role is protected from deletion and always has access to every page. Add more modules and pages under **System Settings → Master Data**; use their slugs to connect additional application workflows.
+Import the repository into Vercel and deploy. Vercel builds the React client and serves the `api/` serverless function. For local development, copy `.env.example` to `.env.local`, configure TiDB, then run `npx vercel dev`. `npm run dev` starts only the Vite client.
 
-Passwords are stored as bcrypt hashes. Authentication uses a signed, HTTP-only, same-site session cookie. No credentials or database connection values are committed to the application.
+## Platform setup
+
+Superadmin navigation contains only **Organization**, **College**, and **Modules**. Organizations choose their available application modules. Colleges select a subset, receive an `Administration` role with access to the selected modules and System Settings pages, and receive a username in the form `admin.<code>`.
+
+The initial college password is `admin@123`; it is bcrypt-hashed and the account is required to change it before using the application. Treat the displayed initial credential as sensitive and share it only with that college's administrator. Organization and college logos are validated PNG, JPEG, or WebP images (up to 2 MB) and stored in TiDB.
+
+Organization and college lists support name search and 25-record pagination. The sidebar is collapsed by default and can be expanded from the top bar.
+
+## College pages
+
+The requested college modules/pages are seeded in `modules` and `pages` and are available for assignment through role permissions. The timetable pages are implemented: period timings, timetable entry, class timetable matrix, staff timetable matrix, and personal staff/student timetable pages. A student's personal timetable uses the student's email, class, and section to find the profile; staff timetable matches the teacher name to the signed-in user's name. Link those records in Student/Staff account setup for personal views to resolve.
+
+Other requested menu entries are available as role-assignable placeholder pages for later workflow implementation.
+
+## Access and storage
+
+Navigation is assembled from `roles_pages` and college module assignments; protected API routes check the same page permissions and scope college data by the signed-in user's college. Passwords are stored as bcrypt hashes and sessions use signed HTTP-only cookies. No database credentials are committed to the application.

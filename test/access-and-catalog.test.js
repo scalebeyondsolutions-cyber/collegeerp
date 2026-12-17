@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { createSession, requirePage, requireUser } from "../lib/api.js";
+
+const schema = await readFile(new URL("../database/schema.sql", import.meta.url), "utf8");
+
+function seededPages(sql) {
+  const rows = [...sql.matchAll(
+    /SELECT '([^']+)' AS module_slug, '([^']+)' AS name, '([^']+)' AS slug, \d+ AS sort_order|UNION ALL SELECT '([^']+)', '([^']+)', '([^']+)', \d+/g,
+  )];
+  return rows.map((row) => ({
+    module: row[1] || row[4],
+    name: row[2] || row[5],
+    slug: row[3] || row[6],
+  }));
+}
+
+function sessionRequest() {
+  process.env.SESSION_SECRET = "test-session-secret-with-at-least-32-characters";
+  const token = createSession({ id: 12 });
+  return { headers: { cookie: `collegeerp_session=${token}` } };
+}
+
+function response() {
+  return {
+    headers: {},
+    setHeader(name, value) { this.headers[name] = value; },
+    end(value) { this.body = JSON.parse(value); },
+  };
+}
+
+function fakeDatabase(hasPageAccess, mustChangePassword = false) {
+  return {
+    queries: [],
+    async execute(sql) {
+      this.queries.push(sql);
+      if (sql.includes("SELECT u.id, u.organization_id")) {
+        return [[{
+          id: 12,
+          organization_id: 3,
+          college_id: 9,
+          username: "admin.demo",
+          name: "College Administrator",
+          email: null,
+          role_id: 5,
+          is_active: 1,
+          must_change_password: mustChangePassword,
+          role_name: "Administration",
+          is_system_admin: 0,
+        }]];
+      }
+      if (sql.includes("SELECT 1 FROM roles_pages")) return [hasPageAccess ? [{ allowed: 1 }] : []];
+      throw new Error(`Unexpected SQL in test: ${sql}`);
+    },
+  };
+}
+
+test("seeded page catalog includes platform, academic, attendance, and portal pages without duplicate slugs", () => {
+  const pages = seededPages(schema);
+  const slugs = pages.map((page) => page.slug);
+  assert.ok(pages.length >= 70);
+  assert.equal(new Set(slugs).size, slugs.length);
+  for (const slug of [
+    "organization", "college", "modules", "roles", "users", "master-data",
+    "period-timings", "time-table-entry", "view-time-table", "staff-time-table",
+    "student-my-time-table", "staff-my-time-table", "student-my-attendance",
+    "staff-attendance-to-biometric-record", "student-message",
+  ]) {
+    assert.ok(slugs.includes(slug), `Missing seeded page: ${slug}`);
+  }
+  assert.match(schema, /p\.slug IN \('organization', 'college', 'modules'\)/);
+});
+
+test("college page permission succeeds only when the role has that page and its module is enabled", async () => {
+  const req = sessionRequest();
+  const allowedResponse = response();
+  const allowedDb = fakeDatabase(true);
+  const allowed = await requirePage(req, allowedResponse, allowedDb, ["course"]);
+  assert.equal(allowed.college_id, 9);
+  assert.match(allowedDb.queries[1], /college_modules/);
+
+  const deniedResponse = response();
+  const denied = await requirePage(req, deniedResponse, fakeDatabase(false), ["course"]);
+  assert.equal(denied, null);
+  assert.equal(deniedResponse.statusCode, 403);
+  assert.match(deniedResponse.body.error, /does not have access/);
+});
+
+test("temporary-password accounts cannot access normal routes until password change", async () => {
+  const req = sessionRequest();
+  const deniedResponse = response();
+  const denied = await requireUser(req, deniedResponse, fakeDatabase(true, true));
+  assert.equal(denied, null);
+  assert.equal(deniedResponse.statusCode, 403);
+  const allowed = await requireUser(req, response(), fakeDatabase(true, true), true);
+  assert.equal(allowed.username, "admin.demo");
+});
