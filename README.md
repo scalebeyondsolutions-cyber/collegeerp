@@ -14,7 +14,7 @@ Configure these environment variables in Vercel:
 - `DB_SSL=true`
 - `SESSION_SECRET`: a private random value of at least 32 characters
 
-Import the repository into Vercel and deploy. Vercel builds the React client and serves the `api/` serverless function. For local development, copy `.env.example` to `.env.local`, configure TiDB, then run `npx vercel dev`. `npm run dev` starts only the Vite client.
+Import the repository into Vercel and deploy. Vercel builds the React client and serves API requests through the shared `api/index.js` serverless function; redeploy after pulling updates so Vercel packages the function entry point. For local development, copy `.env.example` to `.env.local`, configure TiDB, then run `npx vercel dev`. `npm run dev` starts only the Vite client.
 
 ## Platform setup
 

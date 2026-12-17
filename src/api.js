@@ -1,5 +1,6 @@
 export async function api(path, options = {}) {
-  const response = await fetch(`/api/${path}`, {
+  const endpoint = new URLSearchParams({ __path: path });
+  const response = await fetch(`/api/index?${endpoint}`, {
     ...options,
     credentials: "same-origin",
     headers: {

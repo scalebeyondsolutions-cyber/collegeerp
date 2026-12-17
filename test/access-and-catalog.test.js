@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createSession, requirePage, requireUser } from "../lib/api.js";
+import { routePath } from "../api/index.js";
 
 const schema = await readFile(new URL("../database/schema.sql", import.meta.url), "utf8");
 
@@ -55,6 +56,17 @@ function fakeDatabase(hasPageAccess, mustChangePassword = false) {
     },
   };
 }
+
+test("API entry point restores forwarded route and query parameters", () => {
+  const req = {
+    url: `/api/index?${new URLSearchParams({
+      __path: "organizations?search=North%20College&page=2",
+    })}`,
+  };
+
+  assert.deepEqual(routePath(req), ["organizations"]);
+  assert.equal(req.url, "/api/organizations?search=North%20College&page=2");
+});
 
 test("seeded page catalog includes platform, academic, attendance, and portal pages without duplicate slugs", () => {
   const pages = seededPages(schema);

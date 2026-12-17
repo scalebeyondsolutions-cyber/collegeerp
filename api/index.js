@@ -15,7 +15,15 @@ import {
 import { handlePlatformRoutes } from "../lib/platform.js";
 import { handleTimetableRoutes } from "../lib/timetable.js";
 
-const routePath = (req) => new URL(req.url, "http://localhost").pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
+export const routePath = (req) => {
+  const url = new URL(req.url, "http://localhost");
+  const forwardedPath = url.searchParams.get("__path");
+  if (forwardedPath !== null) {
+    const target = new URL(`/api/${forwardedPath}`, url.origin);
+    req.url = `${target.pathname}${target.search}`;
+  }
+  return new URL(req.url, "http://localhost").pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
+};
 
 function passwordValue(value, required = true) {
   if (typeof value !== "string" || (required && !value.length)) {
