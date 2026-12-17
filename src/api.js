@@ -1,3 +1,9 @@
+let activeStudentId = null;
+
+export function setActiveStudentContext(studentId) {
+  activeStudentId = studentId ? String(studentId) : null;
+}
+
 export async function api(path, options = {}) {
   const endpoint = new URLSearchParams({ __path: path });
   const response = await fetch(`/api/index?${endpoint}`, {
@@ -5,6 +11,7 @@ export async function api(path, options = {}) {
     credentials: "same-origin",
     headers: {
       ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...(activeStudentId ? { "X-Active-Student-Id": activeStudentId } : {}),
       ...options.headers,
     },
   });

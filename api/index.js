@@ -14,6 +14,11 @@ import {
 } from "../lib/api.js";
 import { handlePlatformRoutes } from "../lib/platform.js";
 import { handleTimetableRoutes } from "../lib/timetable.js";
+import { handleAcademicRoutes } from "../lib/academic.js";
+import { handleAllocationRoutes } from "../lib/allocations.js";
+import { handleAttendanceRoutes } from "../lib/attendance.js";
+import { handleExamRoutes } from "../lib/exams.js";
+import { handlePortalRoutes } from "../lib/portal.js";
 
 export const routePath = (req) => {
   const url = new URL(req.url, "http://localhost");
@@ -86,8 +91,9 @@ async function login(db, req, res) {
   const [rows] = await db.execute(
     `SELECT u.id, u.organization_id, u.college_id, u.username, u.name, u.email,
             u.password_hash, u.role_id, u.is_active, u.must_change_password,
-            r.name AS role_name, r.is_system_admin
+            r.name AS role_name, r.is_system_admin, lp.slug AS landing_page_slug
      FROM users u JOIN roles r ON r.id = u.role_id
+     LEFT JOIN pages lp ON lp.id = r.landing_page_id
     LEFT JOIN colleges c ON c.id = u.college_id
     LEFT JOIN organizations o ON o.id = u.organization_id
      WHERE (LOWER(u.email) = ? OR LOWER(u.username) = ?)
@@ -266,7 +272,10 @@ async function adminRoutes(db, req, res, parts, method) {
   if (resource === "roles") {
     if (method === "GET" && !id) {
       const [roles] = await db.execute(
-        "SELECT id, name, description, is_system_admin FROM roles WHERE college_id <=> ? ORDER BY name",
+        `SELECT r.id, r.name, r.description, r.is_system_admin, r.landing_page_id,
+                p.name AS landing_page_name
+         FROM roles r LEFT JOIN pages p ON p.id = r.landing_page_id
+         WHERE r.college_id <=> ? ORDER BY r.name`,
         [admin.college_id],
       );
       const [assignments] = await db.execute(
@@ -278,6 +287,7 @@ async function adminRoutes(db, req, res, parts, method) {
         ...role,
         id: Number(role.id),
         is_system_admin: Boolean(role.is_system_admin),
+        landing_page_id: role.landing_page_id === null ? null : Number(role.landing_page_id),
         page_ids: assignments.filter((item) => Number(item.role_id) === Number(role.id)).map((item) => Number(item.page_id)),
       })) });
     }
@@ -285,14 +295,18 @@ async function adminRoutes(db, req, res, parts, method) {
       const name = cleanText(body.name, "Role name", 80);
       const description = cleanText(body.description || "", "Description", 255, false);
       const pageIds = Array.isArray(body.page_ids) ? [...new Set(body.page_ids.map(positiveId).filter(Boolean))] : [];
+      const landingPageId = positiveId(body.landing_page_id);
+      if (landingPageId && !pageIds.includes(landingPageId)) {
+        throw Object.assign(new Error("The landing page must also be selected under Page access."), { status: 400 });
+      }
       const connection = await db.getConnection();
       try {
         await connection.beginTransaction();
         let roleId = id;
         if (method === "POST") {
           const [result] = await connection.execute(
-            "INSERT INTO roles (college_id, name, description) VALUES (?, ?, ?)",
-            [admin.college_id, name, description],
+            "INSERT INTO roles (college_id, name, description, landing_page_id) VALUES (?, ?, ?, ?)",
+            [admin.college_id, name, description, landingPageId],
           );
           roleId = Number(result.insertId);
         } else {
@@ -305,8 +319,8 @@ async function adminRoutes(db, req, res, parts, method) {
             return json(res, 404, { error: "Role not found." });
           }
           await connection.execute(
-            "UPDATE roles SET name = ?, description = ? WHERE id = ? AND college_id <=> ?",
-            [name, description, id, admin.college_id],
+            "UPDATE roles SET name = ?, description = ?, landing_page_id = ? WHERE id = ? AND college_id <=> ?",
+            [name, description, landingPageId, id, admin.college_id],
           );
           await connection.execute("DELETE FROM roles_pages WHERE role_id = ?", [id]);
         }
@@ -515,6 +529,15 @@ export default async function handler(req, res) {
       const user = await requireUser(req, res, db);
       if (user) await listMenu(db, user, res);
       return;
+    }
+    if (parts[0] === "academic") {
+      return await handleAcademicRoutes(db, req, res, parts.slice(1), method);
+    }
+    if (parts[0] === "attendance") return await handleAttendanceRoutes(db, req, res, parts.slice(1), method);
+    if (parts[0] === "exams") return await handleExamRoutes(db, req, res, parts.slice(1), method);
+    if (parts[0] === "portal") return await handlePortalRoutes(db, req, res, parts.slice(1), method);
+    if (parts[0] === "meta-data") {
+      return await handleAcademicRoutes(db, req, res, parts, method);
     }
     if (["organizations", "colleges"].includes(parts[0])) {
       return await handlePlatformRoutes(db, req, res, parts, method);

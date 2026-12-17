@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, send } from "./api.js";
+import { api, send, setActiveStudentContext } from "./api.js";
+import {
+  AllocationPage,
+  ExamsPage,
+  GradingSystemsPage,
+  MarkSheetsPage,
+  MyAttendancePage,
+  StaffAttendancePage,
+  StudentAttendancePage,
+  StudentExamsPage,
+  StudentMarksheetPage,
+} from "./workflows.jsx";
 
 function ErrorMessage({ children }) {
   return children ? <div className="alert" role="alert">{children}</div> : null;
@@ -91,11 +102,11 @@ function Field({ label, value, onChange, type = "text", ...props }) {
   );
 }
 
-function SelectField({ label, value, onChange, options, placeholder = "Select an option" }) {
+function SelectField({ label, value, onChange, options, placeholder = "Select an option", required = false, disabled = false }) {
   return (
     <label className="field">
       <span>{label}</span>
-      <select value={value ?? ""} onChange={(event) => onChange(event.target.value)}>
+      <select value={value ?? ""} onChange={(event) => onChange(event.target.value)} required={required} disabled={disabled}>
         <option value="">{placeholder}</option>
         {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
@@ -152,6 +163,17 @@ function Editor({ title, children, onSubmit, onCancel, saveLabel = "Save changes
   );
 }
 
+function Modal({ title, onClose, children }) {
+  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => {
+    if (event.target === event.currentTarget) onClose();
+  }}>
+    <section className="modal-panel" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="editor-title"><strong>{title}</strong><button type="button" className="icon-button" aria-label="Close dialog" onClick={onClose}>×</button></div>
+      {children}
+    </section>
+  </div>;
+}
+
 function useRecords(path, key, enabled = true) {
   const [rows, setRows] = useState([]);
   const [error, setError] = useState("");
@@ -185,18 +207,25 @@ function RolesPage() {
 
   function startEdit(role = null) {
     setEditing(role || {});
-    setForm(role ? { ...role, page_ids: role.page_ids || [] } : { name: "", description: "", page_ids: [] });
+    setForm(role ? { ...role, page_ids: role.page_ids || [], landing_page_id: role.landing_page_id || "" }
+      : { name: "", description: "", page_ids: [], landing_page_id: "" });
     setError("");
   }
   function togglePage(pageId) {
     const hasPage = form.page_ids.includes(pageId);
-    setForm({ ...form, page_ids: hasPage ? form.page_ids.filter((id) => id !== pageId) : [...form.page_ids, pageId] });
+    setForm({
+      ...form,
+      page_ids: hasPage ? form.page_ids.filter((id) => id !== pageId) : [...form.page_ids, pageId],
+      landing_page_id: hasPage && Number(form.landing_page_id) === Number(pageId) ? "" : form.landing_page_id,
+    });
   }
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
     try {
-      await send(editing?.id ? `roles/${editing.id}` : "roles", editing?.id ? "PUT" : "POST", form);
+      await send(editing?.id ? `roles/${editing.id}` : "roles", editing?.id ? "PUT" : "POST", {
+        ...form, landing_page_id: form.landing_page_id ? Number(form.landing_page_id) : null,
+      });
       setEditing(null);
       await reload();
     } catch (issue) {
@@ -220,6 +249,7 @@ function RolesPage() {
       {editing && <Editor title={editing.id ? `Edit ${editing.name}` : "Create role"} onSubmit={submit} onCancel={() => setEditing(null)} busy={busy} saveLabel={editing.id ? "Save role" : "Create role"}>
         <Field label="Role name" value={form.name} onChange={(name) => setForm({ ...form, name })} required maxLength={80} />
         <Field label="Description" value={form.description} onChange={(description) => setForm({ ...form, description })} />
+        <SelectField label="Landing Page" value={form.landing_page_id} onChange={(landing_page_id) => setForm({ ...form, landing_page_id })} options={pages.filter((page) => form.page_ids.includes(Number(page.id))).map((page) => ({ value: page.id, label: `${page.module_name} · ${page.name}` }))} placeholder="Overview" />
         <div className="permission-field"><span className="field-label">Page access</span>
           {pages.map((page) => <label className="check-row" key={page.id}><input type="checkbox" checked={form.page_ids.includes(page.id)} onChange={() => togglePage(page.id)} /><span>{page.module_name} <b>·</b> {page.name}</span></label>)}
           {!pages.length && <p className="field-hint">Create pages under Master Data before assigning access.</p>}
@@ -291,61 +321,250 @@ function UsersPage({ currentUser }) {
 }
 
 function MasterDataPage() {
-  const modules = useRecords("modules", "modules");
-  const pages = useRecords("pages", "pages");
-  const [tab, setTab] = useState("modules");
+  const { rows, error, loading, reload } = useRecords("meta-data", "meta_data");
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({ name: "" });
+  const [valuesMeta, setValuesMeta] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+  function startEdit(row = null) {
+    setEditing(row || {});
+    setForm({ name: row?.name || "" });
+    setIssue("");
+  }
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setIssue("");
+    try {
+      await send(editing?.id ? `meta-data/${editing.id}` : "meta-data", editing?.id ? "PUT" : "POST", form);
+      setEditing(null);
+      await reload();
+    } catch (errorValue) { setIssue(errorValue.message); }
+    finally { setBusy(false); }
+  }
+  async function remove(row) {
+    if (!window.confirm(`Delete ${row.name} and its values?`)) return;
+    try { await send(`meta-data/${row.id}`, "DELETE"); await reload(); }
+    catch (errorValue) { setIssue(errorValue.message); }
+  }
+  return (
+    <>
+      <PageHeader eyebrow="SYSTEM SETTINGS" title="Master Data" description="Manage reusable dropdown metadata and its values." action={<button className="button primary" onClick={() => startEdit()}>＋ Add Meta Data</button>} />
+      <ErrorMessage>{issue || error}</ErrorMessage>
+      <section className="panel">{loading ? <p className="loading">Loading metadata…</p> : <DataTable columns={[
+        { key: "name", label: "Meta Data" },
+        { key: "value_count", label: "Values", render: (row) => <button className="text-button" title="Manage values" aria-label={`Manage ${row.name} values`} onClick={() => setValuesMeta(row)}>◉ {row.value_count}</button> },
+      ]} rows={rows} onEdit={startEdit} onDelete={remove} emptyText="No metadata is available." />}</section>
+      {editing !== null && <Modal title={editing.id ? "Edit Meta Data" : "Add Meta Data"} onClose={() => setEditing(null)}>
+        <form className="modal-form" onSubmit={submit}>
+          <ErrorMessage>{issue}</ErrorMessage>
+          <Field label="Meta Data" value={form.name} onChange={(name) => setForm({ name })} required maxLength={120} />
+          <div className="editor-actions"><button type="button" className="button secondary" onClick={() => setEditing(null)}>Cancel</button><button className="button primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button></div>
+        </form>
+      </Modal>}
+      {valuesMeta && <MetadataValuesDialog metadata={valuesMeta} onClose={() => setValuesMeta(null)} onChanged={reload} />}
+    </>
+  );
+}
+
+function MetadataValuesDialog({ metadata, onClose, onChanged }) {
+  const [values, setValues] = useState([]);
+  const [form, setForm] = useState({ code: "", name: "", sequence_order: 0, is_active: true });
+  const [editing, setEditing] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      const result = await api(`meta-data/${metadata.id}/values`);
+      setValues(result.values || []);
+      setError("");
+    } catch (issueValue) { setError(issueValue.message); }
+  }, [metadata.id]);
+  useEffect(() => { load(); }, [load]);
+  function edit(row = null) {
+    setEditing(row || {});
+    setForm(row ? { ...row } : { code: "", name: "", sequence_order: 0, is_active: true });
+  }
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await send(
+        editing?.id ? `meta-data/${metadata.id}/values/${editing.id}` : `meta-data/${metadata.id}/values`,
+        editing?.id ? "PUT" : "POST",
+        { ...form, sequence_order: Number(form.sequence_order) || 0, is_active: Boolean(form.is_active) },
+      );
+      setEditing(null);
+      await load();
+      onChanged();
+    } catch (issueValue) { setError(issueValue.message); }
+    finally { setBusy(false); }
+  }
+  async function remove(row) {
+    if (!window.confirm(`Delete ${row.name}?`)) return;
+    try { await send(`meta-data/${metadata.id}/values/${row.id}`, "DELETE"); await load(); onChanged(); }
+    catch (issueValue) { setError(issueValue.message); }
+  }
+  return <Modal title={`${metadata.name} values`} onClose={onClose}>
+    <ErrorMessage>{error}</ErrorMessage>
+    <div className="modal-toolbar"><button className="button primary" onClick={() => edit()}>＋ Add value</button></div>
+    {editing !== null && <form className="modal-form" onSubmit={submit}>
+      <Field label="Value code" value={form.code} onChange={(code) => setForm({ ...form, code })} required />
+      <Field label="Value name" value={form.name} onChange={(name) => setForm({ ...form, name })} required />
+      <Field label="Sequence Order" type="number" value={form.sequence_order} onChange={(sequence_order) => setForm({ ...form, sequence_order })} />
+      <label className="check-row"><input type="checkbox" checked={form.is_active !== false} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} /><span>Is Active</span></label>
+      <div className="editor-actions"><button type="button" className="button secondary" onClick={() => setEditing(null)}>Cancel</button><button className="button primary" disabled={busy}>{busy ? "Saving…" : "Save value"}</button></div>
+    </form>}
+    <DataTable columns={[
+      { key: "code", label: "Value Code" }, { key: "name", label: "Value Name" },
+      { key: "sequence_order", label: "Sequence Order" },
+      { key: "is_active", label: "Is Active", render: (row) => row.is_active ? "Yes" : "No" },
+    ]} rows={values} onEdit={edit} onDelete={remove} emptyText="Add values to make them available in dropdowns." />
+  </Modal>;
+}
+
+const CATALOG_CONFIG = {
+  departments: { title: "Departments", description: "Maintain academic and non-academic departments.", columns: [["name", "Department Name"], ["type", "Type"], ["is_active", "Status"]] },
+  courses: { title: "Courses", description: "Maintain courses and their academic departments.", columns: [["name", "Course Name"], ["department_name", "Department"], ["code", "Code"], ["is_active", "Status"]] },
+  degrees: { title: "Degrees", description: "Maintain degrees offered for each course.", columns: [["name", "Degree"], ["course_name", "Course"], ["is_active", "Status"]] },
+  years: { title: "Year", description: "Configure years for course degrees.", columns: [["name", "Year"], ["course_name", "Course"], ["degree_name", "Degree"], ["is_active", "Status"]] },
+  semesters: { title: "Semester", description: "Configure semesters for each course year.", columns: [["name", "Semester"], ["course_name", "Course"], ["degree_name", "Degree"], ["year_name", "Year"], ["is_active", "Status"]] },
+  "academic-years": { title: "Academic Year", description: "Set academic year dates and active status.", columns: [["code", "Code"], ["name", "Academic Year"], ["start_date", "Start Date"], ["end_date", "End Date"], ["is_active", "Is Active"]] },
+  "academic-batches": { title: "Academic Batch", description: "Manage academic batches.", columns: [["code", "Code"], ["name", "Academic Batch"], ["is_active", "Is Active"]] },
+  regulations: { title: "Regulation", description: "Manage academic regulations.", columns: [["code", "Code"], ["name", "Regulation"], ["is_active", "Is Active"]] },
+  holidays: { title: "Holidays", description: "Manage college holidays.", columns: [["code", "Code"], ["name", "Holiday"], ["holiday_date", "Date"], ["is_active", "Is Active"]] },
+  subjects: { title: "Subjects", description: "Manage subjects, types, syllabus, and regulations.", columns: [["code", "Subject Code"], ["name", "Subject Name"], ["subject_type_name", "Type"], ["regulation_name", "Regulation"], ["is_active", "Is Active"]] },
+};
+
+function CatalogPage({ resource }) {
+  const config = CATALOG_CONFIG[resource];
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({});
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const records = tab === "modules" ? modules : pages;
-  const endpoint = tab;
+  const [busy, setBusy] = useState(false);
+  const data = usePagedRows(`academic/${resource}`, resource, query, page);
+  const departments = useRecords("academic/departments?options=1", "departments", resource === "courses" || resource === "students");
+  const courses = useRecords("academic/courses?options=1", "courses", ["degrees", "years", "semesters"].includes(resource));
+  const degrees = useRecords(`academic/degrees?options=1${form.course_id ? `&course_id=${form.course_id}` : ""}`, "degrees", ["years", "semesters"].includes(resource));
+  const years = useRecords(`academic/years?options=1${form.course_id ? `&course_id=${form.course_id}` : ""}`, "years", resource === "semesters");
+  const regulations = useRecords("academic/regulations?options=1", "regulations", resource === "subjects");
+  const [subjectTypes, setSubjectTypes] = useState([]);
+  useEffect(() => {
+    if (resource !== "subjects") return;
+    let active = true;
+    api("meta-data").then(async (result) => {
+      const type = (result.meta_data || []).find((item) => item.name === "Subject Type");
+      if (!type) return [];
+      const valueResult = await api(`meta-data/${type.id}/values`);
+      return valueResult.values || [];
+    }).then((items) => { if (active) setSubjectTypes(items); })
+      .catch((issueValue) => { if (active) setError(issueValue.message); });
+    return () => { active = false; };
+  }, [resource]);
+
   function startEdit(row = null) {
-    setEditing(row);
-    setForm(row ? { ...row } : tab === "modules" ? { name: "", slug: "", sort_order: 0 } : { name: "", slug: "", path: "", module_id: "", sort_order: 0 });
+    setEditing(row || {});
+    const base = resource === "departments" ? { name: "", type: "Academic", is_active: true }
+      : resource === "courses" ? { code: "", name: "", department_id: "", description: "", is_active: true }
+      : resource === "degrees" ? { name: "", course_id: "", is_active: true }
+      : resource === "years" ? { name: "", course_id: "", degree_id: "", is_active: true }
+      : resource === "semesters" ? { name: "", course_id: "", degree_id: "", year_id: "", is_active: true }
+      : resource === "academic-years" ? { code: "", name: "", start_date: "", end_date: "", is_active: true }
+      : resource === "holidays" ? { code: "", name: "", holiday_date: "", is_active: true }
+      : resource === "subjects" ? { code: "", name: "", subject_type_id: "", regulation_id: "", syllabus: "", is_active: true }
+      : { code: "", name: "", is_active: true };
+    setForm({ ...base, ...(row || {}) });
     setError("");
   }
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
+    setError("");
+    const body = { ...form, is_active: Boolean(form.is_active) };
+    for (const key of ["department_id", "course_id", "degree_id", "year_id", "subject_type_id", "regulation_id"]) {
+      if (body[key] === "") body[key] = null;
+      else if (body[key]) body[key] = Number(body[key]);
+    }
     try {
-      const body = { ...form, sort_order: Number(form.sort_order) || 0 };
-      if (tab === "pages") body.module_id = Number(form.module_id);
-      await send(editing?.id ? `${endpoint}/${editing.id}` : endpoint, editing?.id ? "PUT" : "POST", body);
+      await send(editing?.id ? `academic/${resource}/${editing.id}` : `academic/${resource}`, editing?.id ? "PUT" : "POST", body);
       setEditing(null);
-      await records.reload();
-      if (tab === "modules") await pages.reload();
-    } catch (issue) { setError(issue.message); }
+      await data.reload();
+    } catch (issueValue) { setError(issueValue.message); }
     finally { setBusy(false); }
   }
   async function remove(row) {
     if (!window.confirm(`Delete ${row.name}?`)) return;
-    try { await send(`${endpoint}/${row.id}`, "DELETE"); await records.reload(); }
-    catch (issue) { setError(issue.message); }
+    try { await send(`academic/${resource}/${row.id}`, "DELETE"); await data.reload(); }
+    catch (issueValue) { setError(issueValue.message); }
   }
-  return (
-    <>
-      <PageHeader eyebrow="SYSTEM SETTINGS" title="Master Data" description="Organize the application menu with modules and pages." action={<button className="button primary" onClick={() => startEdit()}>＋ New {tab === "modules" ? "module" : "page"}</button>} />
-      <ErrorMessage>{error || records.error}</ErrorMessage>
-      <div className="tabs"><button className={tab === "modules" ? "selected" : ""} onClick={() => { setTab("modules"); setEditing(null); }}>Modules</button><button className={tab === "pages" ? "selected" : ""} onClick={() => { setTab("pages"); setEditing(null); }}>Pages</button></div>
-      {editing && <Editor title={`${editing.id ? "Edit" : "Create"} ${tab === "modules" ? "module" : "page"}`} onSubmit={submit} onCancel={() => setEditing(null)} busy={busy} saveLabel={editing.id ? "Save changes" : "Create"}>
-        <Field label="Name" value={form.name} onChange={(name) => setForm({ ...form, name })} required />
-        <Field label="Slug" value={form.slug} onChange={(slug) => setForm({ ...form, slug })} required />
-        {tab === "pages" && <>
-          <SelectField label="Module" value={form.module_id} onChange={(module_id) => setForm({ ...form, module_id })} options={modules.rows.map((module) => ({ value: module.id, label: module.name }))} />
-          <Field label="URL path" value={form.path} onChange={(path) => setForm({ ...form, path })} required placeholder="/example" />
+  function textField(key, label, type = "text", required = false) {
+    return <Field key={key} label={label} type={type} value={form[key] ?? ""} onChange={(value) => setForm({ ...form, [key]: value })} required={required} />;
+  }
+  function selectField(key, label, options, required = false, onChange = null) {
+    return <SelectField key={key} label={label} value={form[key] ?? ""} onChange={(value) => {
+      setForm({ ...form, [key]: value, ...(onChange || {}) });
+    }} options={options.map((item) => ({ value: item.id, label: item.name }))} required={required} />;
+  }
+  const academicDepartments = departments.rows.filter((department) => department.type === "Academic");
+  const columns = config.columns.map(([key, label]) => ({
+    key, label,
+    render: key === "is_active" ? (row) => <span className={`status ${row.is_active ? "active" : "inactive"}`}>{row.is_active ? "Active" : "Inactive"}</span> : undefined,
+  }));
+  return <>
+    <PageHeader eyebrow="APP SETTINGS" title={config.title} description={config.description} action={<button className="button primary" onClick={() => startEdit()}>＋ Add {config.title.replace(/s$/, "")}</button>} />
+    <ErrorMessage>{error || data.error || departments.error || courses.error || degrees.error || years.error || regulations.error}</ErrorMessage>
+    <SearchPagination search={search} setSearch={setSearch} onSearch={(event) => { event.preventDefault(); setPage(1); setQuery(search); }} page={page} total={data.total} onPage={setPage} />
+    <section className="panel">{data.loading ? <p className="loading">Loading {config.title.toLowerCase()}…</p> : <DataTable columns={columns} rows={data.rows} onEdit={startEdit} onDelete={remove} />}</section>
+    {editing !== null && <Modal title={`${editing.id ? "Edit" : "Add"} ${config.title.replace(/s$/, "")}`} onClose={() => setEditing(null)}>
+      <form className="modal-form" onSubmit={submit}>
+        {resource === "departments" && <>
+          {textField("name", "Department Name", "text", true)}
+          <SelectField label="Type" value={form.type} onChange={(type) => setForm({ ...form, type })} options={[{ value: "Academic", label: "Academic" }, { value: "Non Academic", label: "Non Academic" }]} />
         </>}
-        <Field label="Sort order" type="number" value={form.sort_order} onChange={(sort_order) => setForm({ ...form, sort_order })} />
-      </Editor>}
-      <section className="panel">
-        {records.loading ? <p className="loading">Loading {tab}…</p> : tab === "modules" ? <DataTable columns={[
-          { key: "name", label: "Module" }, { key: "slug", label: "Slug" }, { key: "sort_order", label: "Order" },
-        ]} rows={modules.rows} onEdit={startEdit} onDelete={remove} /> : <DataTable columns={[
-          { key: "name", label: "Page" }, { key: "module_name", label: "Module" }, { key: "slug", label: "Slug" }, { key: "path", label: "Path" },
-        ]} rows={pages.rows} onEdit={startEdit} onDelete={remove} />}
-      </section>
-    </>
-  );
+        {resource === "courses" && <>
+          {textField("name", "Course Name", "text", true)}
+          {textField("code", "Course Code", "text", true)}
+          {selectField("department_id", "Academic Department", academicDepartments, true)}
+          <label className="field"><span>Description</span><textarea value={form.description || ""} onChange={(event) => setForm({ ...form, description: event.target.value })} rows="3" /></label>
+        </>}
+        {resource === "degrees" && <>
+          {selectField("course_id", "Course", courses.rows, true)}
+          {textField("name", "Degree", "text", true)}
+        </>}
+        {resource === "years" && <>
+          {selectField("course_id", "Course", courses.rows, true, { degree_id: "" })}
+          {selectField("degree_id", "Degree", degrees.rows.filter((item) => Number(item.course_id) === Number(form.course_id)), true)}
+          {textField("name", "Year", "text", true)}
+        </>}
+        {resource === "semesters" && <>
+          {selectField("course_id", "Course", courses.rows, true, { degree_id: "", year_id: "" })}
+          {selectField("degree_id", "Degree", degrees.rows.filter((item) => Number(item.course_id) === Number(form.course_id)), true, { year_id: "" })}
+          {selectField("year_id", "Year", years.rows.filter((item) => Number(item.course_id) === Number(form.course_id) && Number(item.degree_id) === Number(form.degree_id)), true)}
+          {textField("name", "Semester", "text", true)}
+        </>}
+        {["academic-years", "academic-batches", "regulations", "holidays"].includes(resource) && <>
+          {textField("code", "Code", "text", true)}
+          {textField("name", resource === "academic-years" ? "Academic Year" : resource === "academic-batches" ? "Academic Batch" : resource === "regulations" ? "Regulation" : "Holiday", "text", true)}
+          {resource === "academic-years" && <>{textField("start_date", "Start Date", "date", true)}{textField("end_date", "End Date", "date", true)}</>}
+          {resource === "holidays" && textField("holiday_date", "Date", "date", true)}
+        </>}
+        {resource === "subjects" && <>
+          {textField("code", "Subject Code", "text", true)}
+          {textField("name", "Subject Name", "text", true)}
+          {selectField("subject_type_id", "Type", subjectTypes)}
+          {selectField("regulation_id", "Regulation", regulations.rows)}
+          <label className="field"><span>Syllabus</span><textarea value={form.syllabus || ""} onChange={(event) => setForm({ ...form, syllabus: event.target.value })} rows="5" required /></label>
+        </>}
+        <label className="check-row"><input type="checkbox" checked={form.is_active !== false} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} /><span>Is Active</span></label>
+        <div className="editor-actions"><button type="button" className="button secondary" onClick={() => setEditing(null)}>Cancel</button><button className="button primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button></div>
+      </form>
+    </Modal>}
+  </>;
 }
 
 function CoursePage() {
@@ -420,7 +639,354 @@ function StudentPage({ addOnly = false }) {
   </>;
 }
 
-function LogoField({ value, onChange }) {
+function MetadataSelect({ label, metadataName, value, onChange }) {
+  const { rows } = useRecords(`academic/options/meta-values?name=${encodeURIComponent(metadataName)}`, "values");
+  return <SelectField label={label} value={value ?? ""} onChange={onChange} options={rows.map((row) => ({ value: row.id, label: row.name }))} />;
+}
+
+function RoleSelect({ value, onChange, label = "Role" }) {
+  const { rows } = useRecords("academic/options/roles", "roles");
+  return <SelectField label={label} value={value ?? ""} onChange={onChange} options={rows.map((row) => ({ value: row.id, label: row.name }))} />;
+}
+
+function ImageField({ value, onChange }) {
+  return <LogoField label="Image (File Upload)" value={value} onChange={onChange} />;
+}
+
+function StaffRelatedRecords({ staffId }) {
+  const [tab, setTab] = useState("experience");
+  const [rows, setRows] = useState([]);
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const endpoint = `academic/staff/${staffId}/${tab}`;
+  const load = useCallback(async () => {
+    try { const result = await api(endpoint); setRows(result[tab] || []); setError(""); }
+    catch (issue) { setError(issue.message); }
+  }, [endpoint, tab]);
+  useEffect(() => { load(); }, [load]);
+  function startEdit(row = null) {
+    setEditing(row || {});
+    setForm(row ? { ...row } : tab === "experience"
+      ? { from_date: "", to_date: "", worked_institution: "", total_experience_year: 0, designation: "" }
+      : { course_degree: "", year_of_completion: "", percentage: "", studied_institution: "" });
+  }
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await send(editing?.id ? `${endpoint}/${editing.id}` : endpoint, editing?.id ? "PUT" : "POST", form);
+      setEditing(null);
+      await load();
+    } catch (issue) { setError(issue.message); }
+    finally { setBusy(false); }
+  }
+  async function remove(row) {
+    if (!window.confirm("Delete this record?")) return;
+    try { await send(`${endpoint}/${row.id}`, "DELETE"); await load(); }
+    catch (issue) { setError(issue.message); }
+  }
+  const experienceColumns = [
+    { key: "from_date", label: "From Date" }, { key: "to_date", label: "To Date" },
+    { key: "worked_institution", label: "Worked Institution" },
+    { key: "total_experience_year", label: "Total Experience Year" }, { key: "designation", label: "Designation" },
+  ];
+  const educationColumns = [
+    { key: "course_degree", label: "Course / Degree" }, { key: "year_of_completion", label: "Year of Completion" },
+    { key: "percentage", label: "Percentage" }, { key: "studied_institution", label: "Studied Institution" },
+  ];
+  return <section className="panel profile-related">
+    <div className="tabs">
+      <button className={tab === "experience" ? "selected" : ""} onClick={() => { setTab("experience"); setEditing(null); }}>Experience</button>
+      <button className={tab === "education" ? "selected" : ""} onClick={() => { setTab("education"); setEditing(null); }}>Education</button>
+    </div>
+    <ErrorMessage>{error}</ErrorMessage>
+    <div className="modal-toolbar"><button className="button primary" onClick={() => startEdit()}>＋ Add {tab}</button></div>
+    {editing !== null && <form className="modal-form related-form" onSubmit={submit}>
+      {tab === "experience" ? <>
+        <Field label="From Date" type="date" value={form.from_date || ""} onChange={(from_date) => setForm({ ...form, from_date })} required />
+        <Field label="To Date" type="date" value={form.to_date || ""} onChange={(to_date) => setForm({ ...form, to_date })} />
+        <Field label="Worked Institution" value={form.worked_institution || ""} onChange={(worked_institution) => setForm({ ...form, worked_institution })} required />
+        <Field label="Total Experience Year" type="number" step="0.01" min="0" value={form.total_experience_year || 0} onChange={(total_experience_year) => setForm({ ...form, total_experience_year })} />
+        <Field label="Designation" value={form.designation || ""} onChange={(designation) => setForm({ ...form, designation })} required />
+      </> : <>
+        <Field label="Course / Degree" value={form.course_degree || ""} onChange={(course_degree) => setForm({ ...form, course_degree })} required />
+        <Field label="Year of Completion" type="number" min="1900" max="2200" value={form.year_of_completion || ""} onChange={(year_of_completion) => setForm({ ...form, year_of_completion })} />
+        <Field label="Percentage" type="number" min="0" max="100" step="0.01" value={form.percentage ?? ""} onChange={(percentage) => setForm({ ...form, percentage })} />
+        <Field label="Studied Institution" value={form.studied_institution || ""} onChange={(studied_institution) => setForm({ ...form, studied_institution })} required />
+      </>}
+      <div className="editor-actions"><button type="button" className="button secondary" onClick={() => setEditing(null)}>Cancel</button><button className="button primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button></div>
+    </form>}
+    <DataTable columns={tab === "experience" ? experienceColumns : educationColumns} rows={rows} onEdit={startEdit} onDelete={remove} />
+  </section>;
+}
+
+function ProfileForm({ kind, initial, onSave, onCancel, busy, error, setError }) {
+  const staff = kind === "staff";
+  const [form, setForm] = useState(() => ({
+    is_active: true, is_student_portal: false, is_parent_portal: false, ...initial,
+    link_existing: Boolean(initial?.parent_user_id),
+    linked_user_id: initial?.parent_user_id || "",
+  }));
+  const [userSearch, setUserSearch] = useState("");
+  const users = useRecords(`academic/options/users?search=${encodeURIComponent(userSearch)}`, "users", !staff);
+  const departments = useRecords("academic/departments?options=1", "departments", true);
+  const courses = useRecords("academic/courses?options=1", "courses", !staff);
+  const degrees = useRecords(`academic/degrees?options=1${form.course_id ? `&course_id=${form.course_id}` : ""}`, "degrees", !staff);
+  const years = useRecords(`academic/years?options=1${form.course_id ? `&course_id=${form.course_id}` : ""}`, "years", !staff);
+  const semesters = useRecords(`academic/semesters?options=1${form.course_id ? `&course_id=${form.course_id}` : ""}`, "semesters", !staff);
+  const academicYears = useRecords("academic/academic-years?options=1", "academic-years", !staff);
+  const batches = useRecords("academic/academic-batches?options=1", "academic-batches", !staff);
+  const regulations = useRecords("academic/regulations?options=1", "regulations", !staff);
+  const staffOptions = useRecords("academic/options/staff", "staff", staff);
+  function update(key, value) { setForm((current) => ({ ...current, [key]: value })); }
+  function text(key, label, type = "text", required = false, extra = {}) {
+    const raw = form[key];
+    const value = type === "date" && raw ? String(raw).slice(0, 10) : raw ?? "";
+    return <Field key={key} label={label} type={type} value={value} onChange={(value) => update(key, value)} required={required} {...extra} />;
+  }
+  function metadata(key, label, metaName) {
+    return <MetadataSelect key={key} label={label} metadataName={metaName} value={form[key] ?? ""} onChange={(value) => update(key, value)} />;
+  }
+  function academic(key, label, resource, rows, filter = "") {
+    return <SelectField key={key} label={label} value={form[key] ?? ""} onChange={(value) => update(key, value)} options={rows.map((row) => ({ value: row.id, label: row.name }))} placeholder={filter ? "Select the parent item first" : "Select an option"} />;
+  }
+  const relevantStaff = staffOptions.rows.filter((row) => !form.id || Number(row.id) !== Number(form.id));
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    const body = { ...form, is_active: Boolean(form.is_active) };
+    if (!staff) {
+      body.linked_user_id = form.link_existing ? form.linked_user_id || null : null;
+      for (const key of ["student_role_id", "parent_role_id"]) body[key] = form[key] ? Number(form[key]) : null;
+    }
+    await onSave(body);
+  }
+  const title = staff ? (form.id ? "Edit Staff" : "Add Staff") : (form.id ? "Edit Student" : "Add Student");
+  return <>
+    <PageHeader eyebrow={staff ? "STAFF" : "STUDENTS"} title={title} description={staff ? "Enter the staff member's details and login settings." : "Enter student, family, academic, and portal information."} />
+    <ErrorMessage>{error || departments.error || courses.error || degrees.error || years.error || semesters.error || academicYears.error || batches.error || regulations.error}</ErrorMessage>
+    <form className="editor resource-editor profile-editor" onSubmit={submit}>
+      {!staff && <h2 className="form-section-title">Basic Details</h2>}
+      <div className="profile-fields">
+        {staff ? <>
+          {metadata("title_id", "Title", "Title")}
+          {text("first_name", "First Name", "text", true)}
+          {text("last_name", "Last Name")}
+          {metadata("gender_id", "Gender", "Gender")}
+          {text("date_of_birth", "Date Of Birth", "date")}
+          {metadata("religion_id", "Religion", "Religion")}
+          {metadata("category_id", "Category", "Category")}
+          {metadata("marital_status_id", "Marital Status", "Maritial Status")}
+          {text("mobile_no", "Mobile No", "tel")}
+          {text("email", "Email", "email")}
+          {metadata("blood_group_id", "Blood Group", "Blood Group")}
+          {metadata("employee_category_id", "Employee Category", "Employee Category")}
+          {text("joining_date", "Joining Date", "date")}
+          <SelectField label="Department" value={form.department_id ?? ""} onChange={(value) => update("department_id", value)} options={departments.rows.map((row) => ({ value: row.id, label: row.name }))} />
+          {metadata("designation_id", "Designation", "Designation")}
+          {metadata("employment_status_id", "Employment Status", "Employment Status")}
+          {metadata("mode_of_employment_id", "Mode Of Employment", "Mode of Employment")}
+          <SelectField label="Reporting To" value={form.reporting_to ?? ""} onChange={(value) => update("reporting_to", value)} options={relevantStaff.map((row) => ({ value: row.id, label: `${row.first_name} ${row.last_name} (${row.employee_no})` }))} />
+          {text("aadhaar_no", "Aadhar")}
+          {text("pan_code", "PAN Code")}
+          {text("bank_name", "Bank Name")}
+          {text("bank_account", "Bank Account")}
+          {text("ifsc_code", "IFSC Code")}
+          {text("employee_no", "Employee No", "text", true)}
+          {text("login_id", "Login ID", "text", Boolean(form.is_login_access))}
+          {form.is_login_access && <>
+            <Field label={form.id ? "New Password (optional)" : "Password"} type="password" value={form.password || ""} onChange={(password) => update("password", password)} required={!form.id} minLength={10} autoComplete="new-password" />
+            <RoleSelect value={form.role_id} onChange={(role_id) => update("role_id", role_id)} />
+          </>}
+          {text("relieving_date", "Relieving Date", "date")}
+          <label className="field"><span>Termination Reason</span><textarea value={form.termination_reason || ""} onChange={(event) => update("termination_reason", event.target.value)} rows="2" /></label>
+          <label className="check-row"><input type="checkbox" checked={Boolean(form.is_reporting_person)} onChange={(event) => update("is_reporting_person", event.target.checked)} /><span>Is Reporting Person</span></label>
+          <label className="check-row"><input type="checkbox" checked={Boolean(form.is_login_access)} onChange={(event) => update("is_login_access", event.target.checked)} /><span>Is Login Access</span></label>
+          <label className="check-row"><input type="checkbox" checked={form.is_active !== false} onChange={(event) => update("is_active", event.target.checked)} /><span>Is Active</span></label>
+          <ImageField value={form.image_data_url} onChange={(image_data_url) => update("image_data_url", image_data_url)} />
+        </> : <>
+          {metadata("title_id", "Title", "Title")}
+          {text("first_name", "First Name", "text", true)}
+          {text("last_name", "Last Name")}
+          {text("student_no", "Student ID", "text", true)}
+          {text("roll_no", "Roll No")}
+          {text("registration_no", "Registration No")}
+          {metadata("gender_id", "Gender", "Gender")}
+          {text("mobile_no", "Mobile No", "tel")}
+          {text("email", "Email", "email")}
+          {text("date_of_birth", "Date Of Birth", "date")}
+          {metadata("admission_category_id", "Admission Category", "Admission Category")}
+          {text("nationality", "Nationality")}
+          {text("aadhaar_no", "Aadhaar No")}
+          {metadata("religion_id", "Religion", "Religion Values")}
+          {metadata("community_id", "Community", "Community")}
+          {text("caste", "Caste")}
+          {metadata("student_type_id", "Student Type", "Student Type")}
+          <label className="field"><span>Address</span><textarea value={form.address || ""} onChange={(event) => update("address", event.target.value)} rows="2" /></label>
+          {text("country", "Country")}
+          {text("state", "State")}
+          {text("district", "District")}
+          {text("city", "City")}
+          {metadata("blood_group_id", "Blood Group", "Blood Group")}
+        </>}
+      </div>
+      {!staff && <>
+        <h2 className="form-section-title">Parent Details</h2>
+        <div className="profile-fields">
+          {text("father_name", "Father Name")}{text("father_mobile_no", "Father Mobile No", "tel")}{text("father_email", "Father Email", "email")}
+          {text("father_education", "Father Education")}{text("father_profession", "Father Profession")}{metadata("father_blood_group_id", "Father Blood Group", "Blood Group")}
+          {text("mother_name", "Mother Name")}{text("mother_mobile_no", "Mother Mobile No", "tel")}{text("mother_email", "Mother Email", "email")}
+          {text("mother_education", "Mother Education")}{text("mother_profession", "Mother Profession")}{metadata("mother_blood_group_id", "Mother Blood Group", "Blood Group")}
+          {text("guardian_name", "Guardian Name")}{text("guardian_mobile_no", "Guardian Mobile No", "tel")}{text("guardian_email", "Guardian Email", "email")}
+        </div>
+        <h2 className="form-section-title">Academic Details</h2>
+        <div className="profile-fields">
+          {academic("admission_year_id", "Admission Year", "academic-years", academicYears.rows)}
+          {academic("academic_batch_id", "Academic Batch", "academic-batches", batches.rows)}
+          {academic("regulation_id", "Regulation", "regulations", regulations.rows)}
+          {academic("academic_year_id", "Academic Year", "academic-years", academicYears.rows)}
+          <SelectField label="Department" value={form.department_id ?? ""} onChange={(value) => setForm({ ...form, department_id: value, course_id: "", degree_id: "", course_year_id: "", semester_id: "" })} options={departments.rows.filter((row) => row.type === "Academic").map((row) => ({ value: row.id, label: row.name }))} />
+          <SelectField label="Course" value={form.course_id ?? ""} onChange={(value) => setForm({ ...form, course_id: value, degree_id: "", course_year_id: "", semester_id: "" })} options={courses.rows.filter((row) => Number(row.department_id) === Number(form.department_id)).map((row) => ({ value: row.id, label: row.name }))} />
+          <SelectField label="Degree" value={form.degree_id ?? ""} onChange={(value) => setForm({ ...form, degree_id: value, course_year_id: "", semester_id: "" })} options={degrees.rows.filter((row) => Number(row.course_id) === Number(form.course_id)).map((row) => ({ value: row.id, label: row.name }))} />
+          <SelectField label="Year" value={form.course_year_id ?? ""} onChange={(value) => setForm({ ...form, course_year_id: value, semester_id: "" })} options={years.rows.filter((row) => Number(row.degree_id) === Number(form.degree_id)).map((row) => ({ value: row.id, label: row.name }))} />
+          <SelectField label="Semester" value={form.semester_id ?? ""} onChange={(value) => update("semester_id", value)} options={semesters.rows.filter((row) => Number(row.year_id) === Number(form.course_year_id)).map((row) => ({ value: row.id, label: row.name }))} />
+          {text("class_name", "Class")}{text("section", "Section")}{text("date_of_enrollment", "Date Of Enrollment", "date")}
+          {metadata("admission_status_id", "Admission Status", "Admission Status")}
+          {metadata("fee_category_id", "Fee Category", "Fee Category")}
+          {text("university_register_no", "University Register No")}{text("college_enrollment_no", "College Enrollment No")}
+        </div>
+        <h2 className="form-section-title">Login Details</h2>
+        <div className="profile-fields">
+          <label className="check-row"><input type="checkbox" checked={Boolean(form.is_parent_portal)} onChange={(event) => update("is_parent_portal", event.target.checked)} /><span>Is Parent Portal</span></label>
+          <label className="check-row"><input type="checkbox" checked={Boolean(form.is_student_portal)} onChange={(event) => update("is_student_portal", event.target.checked)} /><span>Is Student Portal</span></label>
+          <label className="check-row"><input type="checkbox" checked={Boolean(form.link_existing)} onChange={(event) => setForm({
+            ...form,
+            link_existing: event.target.checked,
+            ...(event.target.checked
+              ? { is_parent_portal: true }
+              : { linked_user_id: "", parent_user_id: null }),
+          })} /><span>Link with Existing ID</span></label>
+          {form.is_parent_portal && form.link_existing && <>
+            <Field label="Search existing user" value={userSearch} onChange={setUserSearch} placeholder="Name, login ID, or email" />
+            <SelectField label="Link Existing ID" value={form.linked_user_id || ""} onChange={(linked_user_id) => {
+              const selected = users.rows.find((row) => Number(row.id) === Number(linked_user_id));
+              setForm({ ...form, linked_user_id, parent_login_id: selected?.username || "" });
+            }} options={[
+              ...users.rows.map((row) => ({ value: row.id, label: `${row.name} · ${row.username || row.email || row.id}` })),
+              ...(form.linked_user_id && !users.rows.some((row) => Number(row.id) === Number(form.linked_user_id))
+                ? [{ value: form.linked_user_id, label: `${form.parent_user_name || "Linked user"} · ${form.parent_login_id || form.parent_user_email || form.linked_user_id}` }]
+                : []),
+            ]} />
+            <Field label="Parent ID" value={form.parent_login_id || ""} onChange={() => {}} disabled />
+            <Field label="Parent Password" type="password" value="" onChange={() => {}} disabled />
+          </>}
+          {form.is_parent_portal && !form.link_existing && <>
+            <Field label="Parent ID" value={form.parent_login_id || ""} onChange={(parent_login_id) => update("parent_login_id", parent_login_id)} required={!form.parent_user_id} />
+            <Field label={form.id ? "Parent Password (leave blank to keep)" : "Parent Password"} type="password" value={form.parent_password || ""} onChange={(parent_password) => update("parent_password", parent_password)} required={!form.id} minLength={10} />
+            <RoleSelect label="Parent Role" value={form.parent_role_id} onChange={(parent_role_id) => update("parent_role_id", parent_role_id)} />
+          </>}
+          {form.is_student_portal && <>
+            <Field label="Student Login ID" value={form.student_login_id || ""} onChange={(student_login_id) => update("student_login_id", student_login_id)} required />
+            <Field label={form.id ? "Student Password (leave blank to keep)" : "Student Password"} type="password" value={form.student_password || ""} onChange={(student_password) => update("student_password", student_password)} required={!form.id} minLength={10} />
+            <RoleSelect label="Student Role" value={form.student_role_id} onChange={(student_role_id) => update("student_role_id", student_role_id)} />
+          </>}
+          <label className="check-row"><input type="checkbox" checked={form.is_active !== false} onChange={(event) => update("is_active", event.target.checked)} /><span>Is Active</span></label>
+          <label className="check-row"><input type="checkbox" checked={Boolean(form.is_hostel)} onChange={(event) => update("is_hostel", event.target.checked)} /><span>Is Hostel</span></label>
+          <label className="check-row"><input type="checkbox" checked={Boolean(form.is_transport)} onChange={(event) => update("is_transport", event.target.checked)} /><span>Is Transport</span></label>
+          <ImageField value={form.image_data_url} onChange={(image_data_url) => update("image_data_url", image_data_url)} />
+        </div>
+      </>}
+      <div className="editor-actions"><button type="button" className="button secondary" onClick={onCancel}>Cancel</button><button className="button primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button></div>
+    </form>
+  </>;
+}
+
+function ProfilePage({ kind, addOnly = false, onNavigate }) {
+  const isStaff = kind === "staff";
+  const resource = isStaff ? "academic/staff" : "academic/students";
+  const key = isStaff ? "staff" : "students";
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [classFilter, setClassFilter] = useState("");
+  const [sectionFilter, setSectionFilter] = useState("");
+  const [appliedClass, setAppliedClass] = useState("");
+  const [appliedSection, setAppliedSection] = useState("");
+  const [editing, setEditing] = useState(addOnly ? {} : null);
+  const [formError, setFormError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const params = !isStaff
+    ? `&class_name=${encodeURIComponent(appliedClass)}&section=${encodeURIComponent(appliedSection)}`
+    : "";
+  const data = usePagedRows(resource, key, query, page, params);
+  function edit(row = {}) {
+    setEditing(!isStaff && !row.first_name ? { ...row, first_name: row.name || "" } : row);
+    setFormError("");
+  }
+  async function save(form) {
+    setBusy(true);
+    setFormError("");
+    try {
+      const method = editing?.id ? "PUT" : "POST";
+      await send(editing?.id ? `${resource}/${editing.id}` : resource, method, form);
+      if (addOnly) onNavigate(isStaff ? "staffs" : "student");
+      else {
+        setEditing(null);
+        await data.reload();
+      }
+    } catch (issue) { setFormError(issue.message); }
+    finally { setBusy(false); }
+  }
+  async function remove(row) {
+    if (!window.confirm(`Delete ${row.display_name || row.name || row.employee_no || row.student_no}?`)) return;
+    try { await send(`${resource}/${row.id}`, "DELETE"); await data.reload(); }
+    catch (issue) { setFormError(issue.message); }
+  }
+  if (editing !== null) {
+    return <>
+      <ProfileForm kind={kind} initial={editing} onSave={save} onCancel={() => {
+        if (addOnly) onNavigate(isStaff ? "staffs" : "student");
+        else setEditing(null);
+      }} busy={busy} error={formError} setError={setFormError} />
+      {isStaff && editing.id && <StaffRelatedRecords staffId={editing.id} />}
+    </>;
+  }
+  const columns = isStaff ? [
+    { key: "image_data_url", label: "Image", render: (row) => row.image_data_url ? <img className="table-avatar" src={row.image_data_url} alt="" /> : "—" },
+    { key: "employee_no", label: "Staff No" }, { key: "display_name", label: "Staff" },
+    { key: "designation_name", label: "Designation" }, { key: "department_name", label: "Department" },
+  ] : [
+    { key: "student_no", label: "Student ID" }, { key: "display_name", label: "Student" },
+    { key: "class_name", label: "Class" }, { key: "section", label: "Section" },
+    { key: "registration_no", label: "Registration No" }, { key: "mobile_no", label: "Mobile No" },
+  ];
+  return <>
+    <PageHeader eyebrow={isStaff ? "STAFF" : "STUDENTS"} title={isStaff ? "Staff" : "Students"} description={isStaff ? "Manage staff profiles and portal access." : "Search and maintain student profiles."} action={<button className="button primary" onClick={() => onNavigate(isStaff ? "add-staff" : "add-student")}>＋ Add {isStaff ? "Staff" : "Student"}</button>} />
+    <ErrorMessage>{formError || data.error}</ErrorMessage>
+    <div className="list-toolbar">
+      <form className="search-form" onSubmit={(event) => { event.preventDefault(); setPage(1); setQuery(search); }}>
+        <input aria-label={isStaff ? "Search staff" : "Search students"} placeholder={isStaff ? "Search staff no, name, phone, email…" : "Search name, phone, email, register no, student ID…"} value={search} onChange={(event) => setSearch(event.target.value)} />
+        {!isStaff && <>
+          <input aria-label="Filter by class" placeholder="Class" value={classFilter} onChange={(event) => setClassFilter(event.target.value)} />
+          <input aria-label="Filter by section" placeholder="Section" value={sectionFilter} onChange={(event) => setSectionFilter(event.target.value)} />
+        </>}
+        <button className="button secondary">Search</button>
+      </form>
+      <div className="pagination">
+        <span>{data.total ? `${(page - 1) * 25 + 1}–${Math.min(page * 25, data.total)} of ${data.total}` : "0 records"}</span>
+        <button className="button secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
+        <span>Page {page} of {Math.max(1, Math.ceil(data.total / 25))}</span>
+        <button className="button secondary" disabled={page >= Math.ceil(data.total / 25)} onClick={() => setPage(page + 1)}>Next</button>
+      </div>
+    </div>
+    <section className="panel">{data.loading ? <p className="loading">Loading {isStaff ? "staff" : "students"}…</p> : <DataTable columns={columns} rows={data.rows} onEdit={edit} onDelete={remove} />}</section>
+  </>;
+}
+
+function LogoField({ value, onChange, label = "Logo - File Upload" }) {
   const [error, setError] = useState("");
   function chooseFile(event) {
     const file = event.target.files?.[0];
@@ -439,7 +1005,7 @@ function LogoField({ value, onChange }) {
     reader.readAsDataURL(file);
   }
   return <div className="field logo-field">
-    <span>Logo - File Upload</span>
+    <span>{label}</span>
     <input type="file" accept="image/png,image/jpeg,image/webp" onChange={chooseFile} />
     {value && <div className="logo-preview"><img src={value} alt="Selected logo preview" /><button type="button" className="text-button danger-text" onClick={() => onChange(null)}>Remove logo</button></div>}
     {error && <span className="inline-error">{error}</span>}
@@ -597,19 +1163,19 @@ function CollegeForm({ initial, onSave, onCancel }) {
   </ResourceForm>;
 }
 
-function usePagedRows(resource, key, search, page) {
+function usePagedRows(resource, key, search, page, extraParams = "") {
   const [result, setResult] = useState({ rows: [], total: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await api(`${resource}?search=${encodeURIComponent(search)}&page=${page}`);
+      const response = await api(`${resource}?search=${encodeURIComponent(search)}&page=${page}${extraParams}`);
       setResult({ rows: response[key] || [], total: response.total || 0 });
       setError("");
     } catch (issue) { setError(issue.message); }
     finally { setLoading(false); }
-  }, [resource, key, search, page]);
+  }, [resource, key, search, page, extraParams]);
   useEffect(() => { load(); }, [load]);
   return { ...result, loading, error, reload: load };
 }
@@ -954,9 +1520,27 @@ function Dashboard({ user, menu, onNavigate }) {
   </>;
 }
 
+function StudentPicker({ students, onSelect, title = "Choose a student" }) {
+  return <>
+    <PageHeader eyebrow="STUDENT PORTAL" title={title} description="Select a student to open their attendance, timetable, exams, and marks." />
+    {!students.length
+      ? <EmptyState title="No linked students" text="Ask your college administrator to link student profiles to this parent account." />
+      : <section className="student-card-grid">{students.map((student) => (
+        <button className="student-card" key={student.id} onClick={() => onSelect(student)}>
+          {student.image_data_url ? <img src={student.image_data_url} alt="" /> : <span className="student-card-avatar">{(student.first_name || student.name || "?").slice(0, 1).toUpperCase()}</span>}
+          <strong>{student.first_name || student.name} {student.last_name || ""}</strong>
+          <span>Student ID: {student.student_no}</span>
+          <small>{[student.course_name, student.degree_name, student.year_name, student.semester_name].filter(Boolean).join(" - ") || "Academic details not assigned"}</small>
+        </button>
+      ))}</section>}
+  </>;
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [menu, setMenu] = useState([]);
+  const [parentStudents, setParentStudents] = useState([]);
+  const [activeStudent, setActiveStudent] = useState(null);
   const [activePage, setActivePage] = useState("");
   const [setup, setSetup] = useState(false);
   const [checking, setChecking] = useState(true);
@@ -971,7 +1555,22 @@ export default function App() {
     setUser(signedInUser);
     const result = await api("menu");
     setMenu(result.modules || []);
-    setActivePage(signedInUser.is_system_admin ? "organization" : "");
+    setActiveStudentContext(null);
+    setActiveStudent(null);
+    if (!signedInUser.is_system_admin && signedInUser.college_id) {
+      const portal = await api("portal/students");
+      const students = portal.students || [];
+      setParentStudents(students);
+      if (students.length) {
+        setActivePage("student-selector");
+        return;
+      }
+    } else {
+      setParentStudents([]);
+    }
+    const availablePages = (result.modules || []).flatMap((module) => module.pages);
+    const landingPage = availablePages.find((page) => page.slug === signedInUser.landing_page_slug);
+    setActivePage(signedInUser.is_system_admin ? "organization" : landingPage?.slug || "");
   }, []);
 
   useEffect(() => {
@@ -1005,11 +1604,25 @@ export default function App() {
   const allPages = useMemo(() => menu.flatMap((module) => module.pages), [menu]);
   async function logout() {
     await send("auth/logout", "POST");
+    setActiveStudentContext(null);
     setUser(null);
     setMenu([]);
+    setParentStudents([]);
+    setActiveStudent(null);
     setActivePage("");
   }
   function navigate(slug) { setActivePage(slug); setSidebarOpen(false); }
+  function chooseStudent(student) {
+    setActiveStudentContext(student.id);
+    setActiveStudent(student);
+    const landingPage = allPages.find((page) => page.slug === user.landing_page_slug);
+    setActivePage(landingPage?.slug || "");
+  }
+  function switchStudent() {
+    setActiveStudentContext(null);
+    setActiveStudent(null);
+    navigate("student-selector");
+  }
   function toggleSidebar() {
     if (window.matchMedia("(max-width: 680px)").matches) {
       setSidebarOpen((open) => !open);
@@ -1033,6 +1646,7 @@ export default function App() {
   const selected = allPages.find((page) => page.slug === activePage);
   const currentModule = menu.find((module) => module.pages.some((page) => page.slug === activePage));
   let content = <Dashboard user={user} menu={menu} onNavigate={navigate} />;
+  if (activePage === "student-selector") content = <StudentPicker students={parentStudents} onSelect={chooseStudent} />;
   if (activePage === "organization") content = <OrganizationsPage />;
   else if (activePage === "college") content = <CollegesPage />;
   else if (activePage === "modules") content = <ModulesPage />;
@@ -1044,9 +1658,35 @@ export default function App() {
   else if (activePage === "staff-time-table") content = <TimetableViewPage staff />;
   else if (activePage === "student-my-time-table") content = <PersonalTimetablePage staff={false} />;
   else if (activePage === "staff-my-time-table") content = <PersonalTimetablePage staff />;
-  else if (activePage === "course") content = <CoursePage />;
-  else if (activePage === "add-student") content = <StudentPage addOnly />;
-  else if (activePage === "student") content = <StudentPage />;
+  else if (activePage === "student-my-attendance") content = <MyAttendancePage />;
+  else if (activePage === "staff-my-attendance") content = <MyAttendancePage staff />;
+  else if (activePage === "student-my-exam-timetable") content = <StudentExamsPage />;
+  else if (activePage === "student-my-marksheet") content = <StudentMarksheetPage />;
+  else if (activePage === "student-attendance-entry") content = <StudentAttendancePage view="entry" />;
+  else if (activePage === "student-attendance-view" || activePage === "student-attendance-monthly-view") content = <StudentAttendancePage view="view" />;
+  else if (activePage === "student-attendance-report") content = <StudentAttendancePage view="report" />;
+  else if (activePage === "staff-attendance-entry") content = <StaffAttendancePage view="entry" />;
+  else if (activePage === "staff-attendance-view") content = <StaffAttendancePage view="view" />;
+  else if (activePage === "staff-attendance-report") content = <StaffAttendancePage view="report" />;
+  else if (activePage === "staff-sem-allocation") content = <AllocationPage type="semester" />;
+  else if (activePage === "staff-subject-allocation") content = <AllocationPage type="subject" />;
+  else if (activePage === "grading-systems") content = <GradingSystemsPage />;
+  else if (activePage === "exams-list") content = <ExamsPage />;
+  else if (activePage === "exam-schedule") content = <ExamsPage />;
+  else if (activePage === "mark-entry") content = <MarkSheetsPage />;
+  else if (activePage === "mark-sheet") content = <MarkSheetsPage />;
+  else if (activePage === "staffs") content = <ProfilePage kind="staff" onNavigate={navigate} />;
+  else if (activePage === "add-staff") content = <ProfilePage kind="staff" addOnly onNavigate={navigate} />;
+  else if (activePage === "student") content = <ProfilePage kind="students" onNavigate={navigate} />;
+  else if (activePage === "add-student") content = <ProfilePage kind="students" addOnly onNavigate={navigate} />;
+  else if (["department", "course", "degree", "year", "semester", "academic-year", "academic-batch", "regulation", "holidays", "subjects"].includes(activePage)) {
+    const resource = {
+      department: "departments", course: "courses", degree: "degrees", year: "years",
+      semester: "semesters", "academic-year": "academic-years", "academic-batch": "academic-batches",
+      regulation: "regulations", holidays: "holidays", subjects: "subjects",
+    }[activePage];
+    content = <CatalogPage resource={resource} />;
+  }
   else if (selected) content = <><PageHeader eyebrow={currentModule?.name.toUpperCase()} title={selected.name} description="This page is available in your CollegeERP workspace." /><section className="panel"><EmptyState title="Page ready to configure" text="Add the page's workflow as your next step." /></section></>;
 
   return (
@@ -1055,7 +1695,8 @@ export default function App() {
       <aside className={`sidebar ${sidebarOpen ? "open" : ""} ${sidebarCollapsed ? "collapsed" : ""}`}>
         <div className="sidebar-brand"><div className="brand-mark small">C</div><div><strong>CollegeERP</strong><span>ACADEMIC PORTAL</span></div><button className="sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Close menu">×</button></div>
         {!user.is_system_admin && <button title="Overview" className={`nav-home ${!activePage ? "active" : ""}`} onClick={() => navigate("")}><span>⌂</span><span className="nav-label">Overview</span></button>}
-        <div className="nav-scroll">{user.is_system_admin
+        {parentStudents.length > 0 && <button title="Switch Students" className={`nav-link student-switch-link ${activePage === "student-selector" ? "active" : ""}`} onClick={switchStudent}><span className="nav-symbol">⇄</span><span className="nav-label">Switch Students</span></button>}
+        <div className="nav-scroll">{parentStudents.length > 0 && !activeStudent ? null : user.is_system_admin
           ? menu.flatMap((module) => module.pages).map((page) => <button key={page.id} title={page.name} className={`nav-link platform-nav-link ${activePage === page.slug ? "active" : ""}`} onClick={() => navigate(page.slug)}><span className="nav-symbol">{page.name.slice(0, 1)}</span><span className="nav-label">{page.name}</span></button>)
           : menu.map((module) => <section className="nav-group" key={module.id}>
             <p title={module.name}>{module.name}</p>
@@ -1064,7 +1705,7 @@ export default function App() {
         <div className="sidebar-bottom"><span className="online-dot" /><span className="nav-label">Workspace connected</span></div>
       </aside>
       <main className="main-area">
-        <header className="topbar"><button className="sidebar-toggle" onClick={toggleSidebar} aria-label="Toggle sidebar">☰</button><div className="breadcrumb">CollegeERP <span>/</span> {selected?.name || "Overview"}</div><div className="profile"><div className="avatar">{user.name.slice(0, 1).toUpperCase()}</div><div className="profile-copy"><strong>{user.name}</strong><span>{user.role_name}</span></div><button className="logout-button" onClick={logout}>Sign out</button></div></header>
+        <header className="topbar"><button className="sidebar-toggle" onClick={toggleSidebar} aria-label="Toggle sidebar">☰</button><div className="breadcrumb">CollegeERP <span>/</span> {selected?.name || (activePage === "student-selector" ? "Choose a student" : "Overview")}{activeStudent && <small className="active-student-label"> · {activeStudent.first_name || activeStudent.name} {activeStudent.last_name || ""}</small>}</div><div className="profile">{parentStudents.length > 0 && <button className="student-switch-button" onClick={switchStudent} title="Switch Students">⇄ <span>Switch Students</span></button>}<div className="avatar">{user.name.slice(0, 1).toUpperCase()}</div><div className="profile-copy"><strong>{user.name}</strong><span>{user.role_name}</span></div><button className="logout-button" onClick={logout}>Sign out</button></div></header>
         <div className="content-area">{content}</div>
         <footer className="app-footer">CollegeERP <span>·</span> Academic administration</footer>
       </main>

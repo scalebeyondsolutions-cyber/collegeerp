@@ -1,0 +1,97 @@
+-- One-time migration for databases created before academic management was added.
+-- Back up the database, run schema.sql first to create the new reference tables,
+-- then run this file once.
+USE collegeerp;
+
+ALTER TABLE courses
+  ADD COLUMN department_id BIGINT UNSIGNED NULL AFTER college_id,
+  ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT TRUE AFTER description,
+  ADD CONSTRAINT fk_courses_department FOREIGN KEY (department_id) REFERENCES departments(id)
+    ON DELETE SET NULL ON UPDATE CASCADE;
+
+ALTER TABLE students
+  ADD COLUMN title_id BIGINT UNSIGNED NULL,
+  ADD COLUMN first_name VARCHAR(120) NOT NULL DEFAULT '',
+  ADD COLUMN last_name VARCHAR(120) NOT NULL DEFAULT '',
+  ADD COLUMN roll_no VARCHAR(40) NOT NULL DEFAULT '',
+  ADD COLUMN registration_no VARCHAR(60) NOT NULL DEFAULT '',
+  ADD COLUMN mobile_no VARCHAR(30) NOT NULL DEFAULT '',
+  ADD COLUMN gender_id BIGINT UNSIGNED NULL,
+  ADD COLUMN date_of_birth DATE NULL,
+  ADD COLUMN admission_category_id BIGINT UNSIGNED NULL,
+  ADD COLUMN nationality VARCHAR(100) NOT NULL DEFAULT '',
+  ADD COLUMN aadhaar_no VARCHAR(30) NOT NULL DEFAULT '',
+  ADD COLUMN religion_id BIGINT UNSIGNED NULL,
+  ADD COLUMN community_id BIGINT UNSIGNED NULL,
+  ADD COLUMN caste VARCHAR(100) NOT NULL DEFAULT '',
+  ADD COLUMN student_type_id BIGINT UNSIGNED NULL,
+  ADD COLUMN address TEXT NULL,
+  ADD COLUMN country VARCHAR(100) NOT NULL DEFAULT '',
+  ADD COLUMN state VARCHAR(100) NOT NULL DEFAULT '',
+  ADD COLUMN district VARCHAR(100) NOT NULL DEFAULT '',
+  ADD COLUMN city VARCHAR(100) NOT NULL DEFAULT '',
+  ADD COLUMN blood_group_id BIGINT UNSIGNED NULL,
+  ADD COLUMN father_name VARCHAR(120) NOT NULL DEFAULT '',
+  ADD COLUMN father_mobile_no VARCHAR(30) NOT NULL DEFAULT '',
+  ADD COLUMN father_email VARCHAR(190) NOT NULL DEFAULT '',
+  ADD COLUMN father_education VARCHAR(120) NOT NULL DEFAULT '',
+  ADD COLUMN father_profession VARCHAR(120) NOT NULL DEFAULT '',
+  ADD COLUMN father_blood_group_id BIGINT UNSIGNED NULL,
+  ADD COLUMN mother_name VARCHAR(120) NOT NULL DEFAULT '',
+  ADD COLUMN mother_mobile_no VARCHAR(30) NOT NULL DEFAULT '',
+  ADD COLUMN mother_email VARCHAR(190) NOT NULL DEFAULT '',
+  ADD COLUMN mother_education VARCHAR(120) NOT NULL DEFAULT '',
+  ADD COLUMN mother_profession VARCHAR(120) NOT NULL DEFAULT '',
+  ADD COLUMN mother_blood_group_id BIGINT UNSIGNED NULL,
+  ADD COLUMN guardian_name VARCHAR(120) NOT NULL DEFAULT '',
+  ADD COLUMN guardian_mobile_no VARCHAR(30) NOT NULL DEFAULT '',
+  ADD COLUMN guardian_email VARCHAR(190) NOT NULL DEFAULT '',
+  ADD COLUMN admission_year_id BIGINT UNSIGNED NULL,
+  ADD COLUMN academic_batch_id BIGINT UNSIGNED NULL,
+  ADD COLUMN regulation_id BIGINT UNSIGNED NULL,
+  ADD COLUMN academic_year_id BIGINT UNSIGNED NULL,
+  ADD COLUMN department_id BIGINT UNSIGNED NULL,
+  ADD COLUMN degree_id BIGINT UNSIGNED NULL,
+  ADD COLUMN course_year_id BIGINT UNSIGNED NULL,
+  ADD COLUMN semester_id BIGINT UNSIGNED NULL,
+  ADD COLUMN date_of_enrollment DATE NULL,
+  ADD COLUMN admission_status_id BIGINT UNSIGNED NULL,
+  ADD COLUMN fee_category_id BIGINT UNSIGNED NULL,
+  ADD COLUMN university_register_no VARCHAR(60) NOT NULL DEFAULT '',
+  ADD COLUMN college_enrollment_no VARCHAR(60) NOT NULL DEFAULT '',
+  ADD COLUMN student_user_id BIGINT UNSIGNED NULL,
+  ADD COLUMN parent_user_id BIGINT UNSIGNED NULL,
+  ADD COLUMN image_data_url MEDIUMTEXT NULL,
+  ADD COLUMN is_parent_portal BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN is_student_portal BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN is_hostel BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN is_transport BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD CONSTRAINT fk_students_title FOREIGN KEY (title_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_gender FOREIGN KEY (gender_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_admission_category FOREIGN KEY (admission_category_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_religion FOREIGN KEY (religion_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_community FOREIGN KEY (community_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_type FOREIGN KEY (student_type_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_blood_group FOREIGN KEY (blood_group_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_father_blood_group FOREIGN KEY (father_blood_group_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_mother_blood_group FOREIGN KEY (mother_blood_group_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_admission_year FOREIGN KEY (admission_year_id) REFERENCES academic_years(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_batch FOREIGN KEY (academic_batch_id) REFERENCES academic_batches(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_regulation FOREIGN KEY (regulation_id) REFERENCES regulations(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_academic_year FOREIGN KEY (academic_year_id) REFERENCES academic_years(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_department FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_degree FOREIGN KEY (degree_id) REFERENCES degrees(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_year FOREIGN KEY (course_year_id) REFERENCES course_years(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_semester FOREIGN KEY (semester_id) REFERENCES semesters(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_admission_status FOREIGN KEY (admission_status_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_fee_category FOREIGN KEY (fee_category_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_student_user FOREIGN KEY (student_user_id) REFERENCES users(id) ON DELETE SET NULL,
+  ADD CONSTRAINT fk_students_parent_user FOREIGN KEY (parent_user_id) REFERENCES users(id) ON DELETE SET NULL;
+
+INSERT IGNORE INTO roles_pages (role_id, page_id)
+SELECT r.id, p.id
+FROM roles r
+JOIN college_modules cm ON cm.college_id = r.college_id
+JOIN modules m ON m.id = cm.module_id
+JOIN pages p ON p.module_id = m.id
+WHERE r.college_id IS NOT NULL AND r.name = 'Administration';

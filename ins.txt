@@ -31,6 +31,331 @@ This app has
 
 
 
+In this app, System Settings -> Master Data, list out all meta data 
+
+In this app , App Settings -> Department, list out all departments as Department Name, Type (Academic / Non Academic) Edit Button. at top keep a 
+button ' Add Department' to add new in pop up menu. same for edit button to edit the data.
+Keep Search option by using  departments and pagination option for 25 records
+
+In this app , App Settings -> Courses, list out all Courses as Course Name, Department (drop down of academic departments) Edit Button. at top keep a 
+button ' Add Courses' to add new in pop up menu. same for edit button to edit the data.
+Keep Search option by using  courses and pagination option for 25 records
+
+In this app , App Settings -> Degree, list out all Degree as Degree, Course Name (drop down of courses) Edit Button. at top keep a 
+button ' Add Degree' to add new in pop up menu. same for edit button to edit the data.
+Keep Search option by using  degree and pagination option for 25 records
+
+In this app , App Settings -> Year, list out all Year as, Year, Course Name (drop down of Course ), DEgree (drop down of degree of selected course ) 
+Edit Button. at top keep a 
+button ' Add Year' to add new in pop up menu. same for edit button to edit the data.Keep Search option by using  year and pagination option for 25 records
+
+In this app , App Settings -> Semester, list out all  as Semester, Course (drop down of Course), DEgree (drop down of degree of selected course ), 
+Year (drop down of year only for slected course)
+ Edit Button. at top keep a button ' Add Semester' to add new in pop up menu. same for edit button to edit the data.
+ Keep Search option by using  semester and pagination option for 25 records
+
+
+In App Settings add new page Academic Year. In Academic Year list out all  Academic Year with details Code,  Academic Year, Start Date, End Date, is Active, edit button
+at top keep Add  Academic Year button to add new  Academic Year in pop up menu. 
+Keep Search option by using  Academic Year and pagination option for 25 records
+
+In App Settings add new page Academic Batch. In Academic Batch list out all  Academic Batch with details Code,  Academic Batch is Active, edit button
+at top keep Add  Academic Batch button to add new  Academic Batch in pop up menu.
+Keep Search option by using  Academic Batch and pagination option for 25 records
+
+In App Settings add new page Regulation. In Regulation list out all  Regulation with details Code,  Regulation, is Active, edit button
+at top keep Add  Regulation button to add new  Academic Batch in pop up menu.
+Keep Search option by using  Regulation and pagination option for 25 records
+
+In App Settings add new page Holidays. In Holidays list out all  Holidays with details Code,  Holidays, Date, is Active, edit button
+at top keep Add  Holidays button to add new Holidays in pop up menu.
+Keep Search option by using  Holidays and pagination option for 25 records
 
 
 
+Master Data is a tabel which stores some important drop down values of this app like titile, gender and values of that.
+
+  in meta data it will list out all meta data with details, Meta Data, Values Icon (while clicking it will load all values in pop up menu
+  Value code, value name, Sequence Order, Is Active), edit button. at top keep add meta data option 
+  
+  by default add the follwoing meta data
+	Title
+	Gender
+	Maritial Status
+	Blood Group
+	Employee Category
+	Religion
+	Designation
+	Department
+	Employment Status
+	Mode of Employment
+	Subject Type
+	Religion Values
+	Admission Status
+	Fee Category
+	
+
+In this app , App Settings -> Subjects, list out all subjects as Subject Code, Subject Name, Type (Drop Down From Master Data->Subject type), Regulation (Drop Down from regulation), Syllabus (Big text box) ,is Active, 
+edit button. at top keep subject 
+
+In Staff -> Staff display all teachers with detail, 
+   Image, Staff No, {Title} {First Name} {Last Name} , Designation, Department, Edit Button
+   
+At top Keep a Button Add Staff, to collect the following data in new page:
+
+			Title (Drop Down From Meta Data -> Title Values)
+			First Name
+			Last Name
+			Gender (Drop Down From Meta Data -> Gender Values)
+			Date Of Birth
+			Religion (Drop Down From Meta Data -> Religion Values)
+			Category (Drop Down From Meta Data -> Category Values)
+			Marital Status (Drop Down From Meta Data -> Marital status Values)
+			Mobile No
+			Email
+			BloodGroup (Drop Down From Meta Data -> bloodgroup Values)
+			Employee Category (Drop Down From Meta Data -> Employee Category Values)
+			Joining Date
+			Department (Drop Down From Meta Data -> Department Values)
+			Designation (Drop Down From Meta Data -> Designation Values)
+			Employment Status (Drop Down From Meta Data -> Employment Status Values)
+			Mode Of Employment (Drop Down From Meta Data -> Mode Of Employment Values)
+			Reporting To
+			Aadhar 
+			PAN Code
+			Bank Name
+			Bank Account 
+			IFSC Code
+			Employee No
+			Login ID
+			Password
+			Role (Drop Down From Role Page)
+			Relieving Date
+			Termination Reason
+			Is Reporting Person
+			Is Login Access
+			Is Active
+			Image (File Upload)
+
+
+once employee is created, a new employee login should create with given Login ID and Password and listed out in user tabel.
+
+while editing employee it should display all data at details tab and at 
+
+experience tab, it should list out all experience details as From Date, To Date, Worked Instittuion, Total Experience Year, Designation, Edit Button
+at top of the tab there should be a button add experience to add those details
+
+at Education tab it should display education details such as Course / Degree, Year of Completion, Percentage, Studied Institution, edit button.
+at top of the tab there should be a button add education to add those details
+
+In Staff -> Add staff screen is clicked it should take to add staff screen
+
+
+
+In Students Page list out all students list with details 
+student id, {titile} {first name} {last name}, {Class}{Section},Registration No, mobile no, edit .
+
+at top keep a button add student to add new student with details, 
+
+Basic Details
+	Title (Drop Down From Meta Data -> Title Values)
+	First Name
+	Last Name
+	Student ID
+	Roll No
+	Registration No
+	Gender (Drop Down From Meta Data -> gender Values)
+	Mobile No
+	Email
+	Date Of Birth
+	Admission Category (Drop Down From Meta Data -> admission category Values)
+	Nationality 
+	Aadhaar No
+	Religion (Drop Down From Meta Data -> Religion Values)
+	Community (Drop Down From Meta Data -> Community Values)
+	Caste
+	Student Type (Drop Down From Meta Data -> student type Values)
+	Address
+	Country
+	State
+	District
+	City
+	Blood Group (Drop Down From Meta Data -> Blood Group Values)
+
+Parent Details
+	Father Name
+	Father Mobile No
+	Father Email
+	Education
+	Profession
+	Father Blood Group (Drop Down From Meta Data -> Blood Group Values)
+	Mother Name
+	Mother Mobile No
+	Mother Email
+	Education
+	Profession
+	Mother Blood Group (Drop Down From Meta Data -> Blood Group Values)
+	Guardian Name
+	Guardian Mobile No
+	Guardian Email
+
+Academic Details
+	Admission Year (Drop Down from Admission Year Page)
+	Academic Batch (Drop Down from Academic Batch Page)
+	Regulation (Drop Down from Regulation Page)
+	Academic Year  (Drop Down from Academic Year Page)
+	Department (Drop Down from Department Page)
+	Course (Drop Down from Course Page for selected department)
+	Degree (Drop Down from Degree Page for selected course)
+	Year (Drop Down from Year Page for selected degree)
+	Semester (Drop Down from Semester Page for selected year)
+	Date Of Enrollment 
+	Admission Status (Drop Down From Meta Data -> Admission Status Values)
+	Fee Category (Drop Down From Meta Data -> Fees Category Values)
+	University Register No
+	College Enrollment No
+
+Login Details
+	Is Parent Portal
+	Is Student Portal
+	Link with Existing ID (Once this checkbox is selected, a search bar with user page data, once user is selected parentid and password should disabled)
+	Parent ID
+	Password
+	role
+	Student ID
+	Password
+	role
+
+	Image (File Upload)
+	
+	Is Active
+	Is Hostel
+	Is Transport
+	
+	
+	at students page keep search bar to search by studnet name, mobile no, email id, register no, student id
+	keep seprate filter option for class, section
+
+
+While Logining in as parent it should display the students listed with that id as cards 
+(with details Student Name, image, Student ID, ( Course - Degree - Year - Semester)) based on the card selected it should load the data. for this users alone keep Switch Students icon menu at sidebar and nav bar while clicking the icon it should take to selecting students page. 
+In Role Keep a option Landing Page. BAsed on this selected login page it should land the user while logging in
+
+
+
+In students attendance entry list out all Semester as cards (Card name Should be Course - Degree - Year - Semester).
+while clicking the card it should take to new page loading students of that class with toggle button Present, Absent, OD
+by default it should load present with date filter option to select date and submit button at bottom
+
+In Student attendance view, display cards like attendance entry screen while selecting the card it will display the student list with monthly
+attendance view at month filter at top only displaying month at current academic year.
+
+Add Student attendance Report page under Attendance Menu, it will display cards like entry screen while selecting card it will take to a 
+pagedisplaying record as
+
+student ID, Student name, ( Course - Degree - Year - Semester), Month Name (Total Days, Present, Absent, OD) count only, from academic year staring and ending month should calculate
+only no of days should calculate from marked days
+
+In Staff attendance entry list out all staffs with toggle button Present, Absent, OD and In Time Out Time by default in time should calculate as 09.00 and end time should calculate as 04.00. Remarks (if full attendance means Full day and if attendace is marked half dat then display as Half Day If staff is not on time then remark will be late attendance and staff left early it will mark as early attendance)
+by default it should load present with date filter option to select date and submit button at bottom
+
+In Staff attendance view, display cards the staff list with monthly
+attendance view at month filter at top only displaying month at current academic year.
+
+Add staff attendance Report page under Attendance Menu, it will display cards like entry screen while selecting card it will take to a pagedisplaying record as
+
+Staff ID, Staff name, Deparment, Designation, Month Name (Present, Absent, OD) count only, Count (Full Day, Half Day, Late Attendance, Early Attendance) from academic year staring and ending month should calculate
+only no of days should calculate from marked days
+
+Once Student Attendance is marked, in student->My Attendance Page,
+
+Student Attendance should be displayed in monthly view as date, attendance at top keep a monthly filter
+
+and by default it should display current month .
+at attendance it should display as Present, Absent, - (For Not Marked), Holiday (With Holiday description).
+
+Once Staff Attendance is marked, in Staff->My Attendance Page,
+
+Staff Attendance should be displayed in monthly view as date, attendance , Remarks at top keep a monthly filter
+and by default it should display current month .
+at attendance it should display as Present, Absent, - (For Not Marked), Holiday (With Holiday description).
+at remarks Full Day, Half Day, OD, Leave
+
+----------------------------------------------
+In exam add a menu Grading System listing out all grading system with details 
+Grading system
+Grades button 
+Edit button
+
+At top keep add grading system button to add new grades. 
+Once a grade system is added while clicking grade s button it should take to another page listing out all grades with details
+Grade name
+From mark
+To mark
+Status drop down pass fail
+And at top keep add grade to add new grades 
+
+In exam - exams list out all exams with details
+Exam name
+Class
+Section
+Exam schedule
+Publish button
+Edit option
+
+At top keep a add exam button to add new exam as
+Exam name
+Class drop down from class page
+Section multiple selection drop down from section page only for selected class
+
+Submit button to add new exam
+
+Once exam is added while clicking at exam schedule button it should take to new page listing out all exam schedule for selected exam with details
+Class drop down from class tabel
+Section multiple seceltion option for selected class
+Date
+Subject only subject for selected class display as subject (class - section) 
+Session
+Timing from
+Timing to
+Is grade  
+Is mark
+If is grade need option to slect grading system
+If is mark selected then it should ask
+Total Marks
+Pass Mark
+Submit button to save the exam schedule
+
+Once exam is published it should display at student portal my exams as time tabel with details
+Exam name
+Subject
+Date
+Session
+Time                                                                                                                        In exam mark sheet list out all published exams in section wise
+As
+
+Class 
+Section
+Exam name
+Add marks 
+Publish
+
+While clicking at add marks it should display all student of that section in rowa and at top keep subjects filter only sleected subject at exam schedule list as
+Stuid 
+Name
+Marks based on given option if is mark is selected it should allow to enter mark and if is grade is selected it should diaplah the grafes of selected grading system as toggle button
+
+Once mark enterees and saved. After publish button   is clivked it should publish the mark at student portal my marksheet
+Remarks
+
+In student portal my marksheet
+At top keep exam selectikn filter once a exam is selected
+It should display the details of marks as
+Subject 
+Mark scoresd
+Max mark
+Stats pass / fail
+At bottom it should display 
+total
+Percentage                                                                                                        Once a class tecaher is logging in only she can see her class details
+If a subject teachee is logged in only her subjects should display in all options

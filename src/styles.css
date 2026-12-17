@@ -216,10 +216,80 @@ tbody tr:hover { background: #fcfcfe; }
 .matrix-cell { display: grid; gap: 5px; min-height: 48px; align-content: center; }
 .matrix-cell strong { color: #4057bf; font-size: 10px; }
 .matrix-cell span, .empty-slot { color: #8791a3; font-size: 9px; }
+.modal-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 22px; background: #10182b80; }
+.modal-panel { width: min(100%, 720px); max-height: min(88vh, 900px); overflow: auto; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 24px 70px #11182740; }
+.modal-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.modal-form > .field:has(textarea), .modal-form > .editor-actions, .modal-form > .alert { grid-column: 1 / -1; }
+.modal-toolbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.profile-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; align-items: start; margin-bottom: 17px; }
+.form-section-title { grid-column: 1 / -1; margin: 20px 0 10px; color: #293248; font: 700 14px Manrope, sans-serif; }
+.profile-editor > .editor-actions { position: sticky; bottom: -22px; background: #fff; }
+.profile-related { margin-top: 20px; padding: 18px; }
+.related-form { padding: 15px; margin-bottom: 15px; border: 1px solid var(--line); border-radius: 8px; background: #fafbfc; }
+.table-avatar { width: 38px; height: 38px; object-fit: cover; border-radius: 50%; }
+.workflow-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+fieldset.workflow-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.workflow-form { margin-bottom: 18px; }
+.workflow-toolbar { display: flex; justify-content: flex-end; margin: 0 0 13px; }
+.workflow-search { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: #647087; font-size: 11px; }
+.workflow-search input { width: min(320px, 60vw); padding: 9px 11px; border: 1px solid #dfe4ed; border-radius: 8px; }
+.workflow-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 13px; }
+.workflow-card { display: grid; gap: 10px; min-height: 126px; padding: 17px; border: 1px solid var(--line); border-radius: 10px; color: #293248; background: #fff; text-align: left; box-shadow: 0 2px 6px #26365c05; }
+button.workflow-card { transition: .15s ease; }
+button.workflow-card:hover { border-color: #b9c3fa; box-shadow: 0 6px 18px #26365c10; transform: translateY(-1px); }
+.workflow-card strong { font: 700 13px Manrope, sans-serif; line-height: 1.5; }
+.workflow-card span, .workflow-card small { color: #7e899d; font-size: 10px; line-height: 1.5; }
+.workflow-filter { display: flex; align-items: end; gap: 12px; margin: 0 0 18px; padding: 15px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.workflow-filter .field { width: min(260px, 100%); }
+.workflow-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 44px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.workflow-checks > span { width: 100%; color: #4a5569; font-size: 11px; font-weight: 700; }
+.attendance-list { padding: 0 17px; }
+.attendance-row { display: grid; grid-template-columns: minmax(180px, 1fr) auto; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid #eff1f5; }
+.attendance-row:last-child { border-bottom: 0; }
+.attendance-person { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.attendance-person img, .student-card-avatar { width: 39px; height: 39px; flex: 0 0 39px; border-radius: 50%; object-fit: cover; }
+.student-card-avatar { display: grid; place-items: center; color: #4c62cf; background: #edf0ff; font-weight: 700; }
+.attendance-person > div { display: grid; gap: 5px; }
+.attendance-person strong { color: #354158; font-size: 11px; }
+.attendance-person small { color: #8c96a8; font-size: 9px; }
+.attendance-toggle { display: flex; gap: 4px; padding: 3px; border: 1px solid #e6e9f0; border-radius: 8px; background: #f9fafc; }
+.attendance-toggle button { padding: 7px 10px; border: 0; border-radius: 6px; color: #7e899d; background: transparent; font-size: 10px; }
+.attendance-toggle button.selected.present { color: #16835d; background: #e7f7f0; }
+.attendance-toggle button.selected.absent { color: #b44848; background: #fff0ef; }
+.attendance-toggle button.selected.od { color: #7855bd; background: #f1edff; }
+.grade-toggle { display: flex; flex-wrap: wrap; gap: 5px; }
+.grade-toggle button { display: grid; gap: 3px; min-width: 46px; padding: 6px 8px; border: 1px solid #e1e5ed; border-radius: 6px; color: #566178; background: #fff; font-size: 10px; }
+.grade-toggle button small { color: #9099a9; font-size: 8px; }
+.grade-toggle button.selected { border-color: #788cf0; color: #4057bf; background: #eef0ff; }
+.attendance-submit { display: flex; justify-content: flex-end; margin: 18px 0; }
+.staff-attendance-row { grid-template-columns: minmax(210px, 1fr) auto minmax(270px, 1.2fr); }
+.attendance-times { display: grid; grid-template-columns: repeat(3, minmax(100px, 1fr)); gap: 9px; }
+.attendance-times .field { font-size: 9px; }
+.attendance-times input, .attendance-times select { padding: 8px; font-size: 10px; }
+.attendance-report { margin-top: 12px; }
+.attendance-report table { min-width: 700px; }
+.student-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.student-card { display: grid; justify-items: start; gap: 9px; padding: 18px; border: 1px solid var(--line); border-radius: 11px; color: #38445a; background: #fff; text-align: left; box-shadow: 0 3px 10px #26365c08; transition: .15s; }
+.student-card:hover { border-color: #aab8f4; box-shadow: 0 8px 20px #26365c12; transform: translateY(-2px); }
+.student-card img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
+.student-card .student-card-avatar { width: 64px; height: 64px; font-size: 22px; }
+.student-card strong { color: #28344b; font: 700 14px Manrope, sans-serif; }
+.student-card span { color: #69758b; font-size: 10px; }
+.student-card small { color: #8893a6; font-size: 10px; line-height: 1.5; }
+.student-switch-button { display: inline-flex; align-items: center; gap: 5px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; color: #5568cd; background: #fff; font-size: 10px; font-weight: 600; }
+.student-switch-button:hover { background: #f5f6ff; }
+.active-student-label { color: #5266ce; font-size: 10px; }
+.student-switch-link { margin: 8px 12px; width: calc(100% - 24px); }
+.mark-sheet-card { align-content: start; }
+.workflow-card-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 
 @media (max-width: 900px) {
   .list-toolbar { align-items: flex-start; flex-direction: column; }
   .module-check-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workflow-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .staff-attendance-row { grid-template-columns: 1fr; }
+  .attendance-times { max-width: 600px; }
 }
 @media (max-width: 680px) {
   .sidebar.open.collapsed { width: 255px; }
@@ -242,4 +312,14 @@ tbody tr:hover { background: #fcfcfe; }
   .module-check-grid { grid-template-columns: 1fr; }
   .filter-bar { align-items: stretch; flex-direction: column; }
   .filter-bar .field { min-width: 0; }
+  .modal-form { grid-template-columns: 1fr; }
+  .modal-form > .field:has(textarea), .modal-form > .editor-actions, .modal-form > .alert { grid-column: auto; }
+  .profile-fields { grid-template-columns: 1fr; }
+  .workflow-fields { grid-template-columns: 1fr; }
+  .workflow-filter { align-items: stretch; flex-direction: column; }
+  .attendance-row { grid-template-columns: 1fr; align-items: start; }
+  .attendance-toggle { width: max-content; }
+  .attendance-times { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .student-switch-button span { display: none; }
+  .active-student-label { display: none; }
 }

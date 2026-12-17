@@ -102,10 +102,13 @@ CREATE TABLE IF NOT EXISTS roles (
   name VARCHAR(80) NOT NULL,
   description VARCHAR(255) NOT NULL DEFAULT '',
   is_system_admin BOOLEAN NOT NULL DEFAULT FALSE,
+  landing_page_id BIGINT UNSIGNED NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_roles_college_name (college_id, name),
   CONSTRAINT fk_roles_college FOREIGN KEY (college_id) REFERENCES colleges(id)
-    ON DELETE CASCADE ON UPDATE CASCADE
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_roles_landing_page FOREIGN KEY (landing_page_id) REFERENCES pages(id)
+    ON DELETE SET NULL ON UPDATE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS roles_pages (
@@ -139,15 +142,177 @@ CREATE TABLE IF NOT EXISTS users (
     ON DELETE RESTRICT ON UPDATE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS departments (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NULL,
+  name VARCHAR(120) NOT NULL,
+  type ENUM('Academic', 'Non Academic') NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_departments_college_name (college_id, name),
+  CONSTRAINT fk_departments_college FOREIGN KEY (college_id) REFERENCES colleges(id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS courses (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   college_id BIGINT UNSIGNED NULL,
+  department_id BIGINT UNSIGNED NULL,
   code VARCHAR(30) NOT NULL,
   name VARCHAR(120) NOT NULL,
   description VARCHAR(500) NOT NULL DEFAULT '',
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_courses_college_code (college_id, code),
+  CONSTRAINT fk_courses_department FOREIGN KEY (department_id) REFERENCES departments(id)
+    ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT fk_courses_college FOREIGN KEY (college_id) REFERENCES colleges(id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS degrees (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NULL,
+  course_id BIGINT UNSIGNED NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_degrees_college_course_name (college_id, course_id, name),
+  CONSTRAINT fk_degrees_course FOREIGN KEY (course_id) REFERENCES courses(id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_degrees_college FOREIGN KEY (college_id) REFERENCES colleges(id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS course_years (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NULL,
+  course_id BIGINT UNSIGNED NOT NULL,
+  degree_id BIGINT UNSIGNED NOT NULL,
+  name VARCHAR(80) NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_course_years_college_degree_name (college_id, degree_id, name),
+  CONSTRAINT fk_course_years_course FOREIGN KEY (course_id) REFERENCES courses(id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_course_years_degree FOREIGN KEY (degree_id) REFERENCES degrees(id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_course_years_college FOREIGN KEY (college_id) REFERENCES colleges(id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS semesters (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NULL,
+  course_id BIGINT UNSIGNED NOT NULL,
+  degree_id BIGINT UNSIGNED NOT NULL,
+  year_id BIGINT UNSIGNED NOT NULL,
+  name VARCHAR(80) NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_semesters_college_year_name (college_id, year_id, name),
+  CONSTRAINT fk_semesters_course FOREIGN KEY (course_id) REFERENCES courses(id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_semesters_degree FOREIGN KEY (degree_id) REFERENCES degrees(id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_semesters_year FOREIGN KEY (year_id) REFERENCES course_years(id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_semesters_college FOREIGN KEY (college_id) REFERENCES colleges(id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS academic_years (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NULL,
+  code VARCHAR(40) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  start_date DATE NOT NULL,
+  end_date DATE NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_academic_years_college_code (college_id, code),
+  CONSTRAINT fk_academic_years_college FOREIGN KEY (college_id) REFERENCES colleges(id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS academic_batches (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NULL,
+  code VARCHAR(40) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_academic_batches_college_code (college_id, code),
+  CONSTRAINT fk_academic_batches_college FOREIGN KEY (college_id) REFERENCES colleges(id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS regulations (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NULL,
+  code VARCHAR(40) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_regulations_college_code (college_id, code),
+  CONSTRAINT fk_regulations_college FOREIGN KEY (college_id) REFERENCES colleges(id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS holidays (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NULL,
+  code VARCHAR(40) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  holiday_date DATE NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_holidays_college_code (college_id, code),
+  CONSTRAINT fk_holidays_college FOREIGN KEY (college_id) REFERENCES colleges(id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS meta_data (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_meta_data_college_name (college_id, name),
+  CONSTRAINT fk_meta_data_college FOREIGN KEY (college_id) REFERENCES colleges(id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS meta_data_values (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  meta_data_id BIGINT UNSIGNED NOT NULL,
+  code VARCHAR(40) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  sequence_order INT NOT NULL DEFAULT 0,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_meta_values_code (meta_data_id, code),
+  UNIQUE KEY uq_meta_values_name (meta_data_id, name),
+  CONSTRAINT fk_meta_values_meta_data FOREIGN KEY (meta_data_id) REFERENCES meta_data(id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS subjects (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NULL,
+  code VARCHAR(40) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  subject_type_id BIGINT UNSIGNED NULL,
+  regulation_id BIGINT UNSIGNED NULL,
+  syllabus TEXT NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_subjects_college_code (college_id, code),
+  CONSTRAINT fk_subjects_type FOREIGN KEY (subject_type_id) REFERENCES meta_data_values(id)
+    ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT fk_subjects_regulation FOREIGN KEY (regulation_id) REFERENCES regulations(id)
+    ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT fk_subjects_college FOREIGN KEY (college_id) REFERENCES colleges(id)
     ON DELETE CASCADE ON UPDATE CASCADE
 );
 
@@ -155,18 +320,358 @@ CREATE TABLE IF NOT EXISTS students (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   college_id BIGINT UNSIGNED NULL,
   student_no VARCHAR(40) NOT NULL,
+  title_id BIGINT UNSIGNED NULL,
+  first_name VARCHAR(120) NOT NULL DEFAULT '',
+  last_name VARCHAR(120) NOT NULL DEFAULT '',
+  roll_no VARCHAR(40) NOT NULL DEFAULT '',
+  registration_no VARCHAR(60) NOT NULL DEFAULT '',
   name VARCHAR(120) NOT NULL,
   email VARCHAR(190) NOT NULL DEFAULT '',
+  mobile_no VARCHAR(30) NOT NULL DEFAULT '',
+  gender_id BIGINT UNSIGNED NULL,
+  date_of_birth DATE NULL,
+  admission_category_id BIGINT UNSIGNED NULL,
+  nationality VARCHAR(100) NOT NULL DEFAULT '',
+  aadhaar_no VARCHAR(30) NOT NULL DEFAULT '',
+  religion_id BIGINT UNSIGNED NULL,
+  community_id BIGINT UNSIGNED NULL,
+  caste VARCHAR(100) NOT NULL DEFAULT '',
+  student_type_id BIGINT UNSIGNED NULL,
+  address TEXT NULL,
+  country VARCHAR(100) NOT NULL DEFAULT '',
+  state VARCHAR(100) NOT NULL DEFAULT '',
+  district VARCHAR(100) NOT NULL DEFAULT '',
+  city VARCHAR(100) NOT NULL DEFAULT '',
+  blood_group_id BIGINT UNSIGNED NULL,
+  father_name VARCHAR(120) NOT NULL DEFAULT '',
+  father_mobile_no VARCHAR(30) NOT NULL DEFAULT '',
+  father_email VARCHAR(190) NOT NULL DEFAULT '',
+  father_education VARCHAR(120) NOT NULL DEFAULT '',
+  father_profession VARCHAR(120) NOT NULL DEFAULT '',
+  father_blood_group_id BIGINT UNSIGNED NULL,
+  mother_name VARCHAR(120) NOT NULL DEFAULT '',
+  mother_mobile_no VARCHAR(30) NOT NULL DEFAULT '',
+  mother_email VARCHAR(190) NOT NULL DEFAULT '',
+  mother_education VARCHAR(120) NOT NULL DEFAULT '',
+  mother_profession VARCHAR(120) NOT NULL DEFAULT '',
+  mother_blood_group_id BIGINT UNSIGNED NULL,
+  guardian_name VARCHAR(120) NOT NULL DEFAULT '',
+  guardian_mobile_no VARCHAR(30) NOT NULL DEFAULT '',
+  guardian_email VARCHAR(190) NOT NULL DEFAULT '',
+  admission_year_id BIGINT UNSIGNED NULL,
+  academic_batch_id BIGINT UNSIGNED NULL,
+  regulation_id BIGINT UNSIGNED NULL,
+  academic_year_id BIGINT UNSIGNED NULL,
+  department_id BIGINT UNSIGNED NULL,
+  degree_id BIGINT UNSIGNED NULL,
+  course_year_id BIGINT UNSIGNED NULL,
+  semester_id BIGINT UNSIGNED NULL,
+  date_of_enrollment DATE NULL,
+  admission_status_id BIGINT UNSIGNED NULL,
+  fee_category_id BIGINT UNSIGNED NULL,
+  university_register_no VARCHAR(60) NOT NULL DEFAULT '',
+  college_enrollment_no VARCHAR(60) NOT NULL DEFAULT '',
   class_name VARCHAR(80) NOT NULL DEFAULT '',
   section VARCHAR(80) NOT NULL DEFAULT '',
   course_id BIGINT UNSIGNED NULL,
+  student_user_id BIGINT UNSIGNED NULL,
+  parent_user_id BIGINT UNSIGNED NULL,
+  image_data_url MEDIUMTEXT NULL,
+  is_parent_portal BOOLEAN NOT NULL DEFAULT FALSE,
+  is_student_portal BOOLEAN NOT NULL DEFAULT FALSE,
+  is_hostel BOOLEAN NOT NULL DEFAULT FALSE,
+  is_transport BOOLEAN NOT NULL DEFAULT FALSE,
   status ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_students_college_student_no (college_id, student_no),
   CONSTRAINT fk_students_college FOREIGN KEY (college_id) REFERENCES colleges(id)
     ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT fk_students_course FOREIGN KEY (course_id) REFERENCES courses(id)
-    ON DELETE SET NULL ON UPDATE CASCADE
+    ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT fk_students_title FOREIGN KEY (title_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_gender FOREIGN KEY (gender_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_admission_category FOREIGN KEY (admission_category_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_religion FOREIGN KEY (religion_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_community FOREIGN KEY (community_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_type FOREIGN KEY (student_type_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_blood_group FOREIGN KEY (blood_group_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_father_blood_group FOREIGN KEY (father_blood_group_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_mother_blood_group FOREIGN KEY (mother_blood_group_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_admission_year FOREIGN KEY (admission_year_id) REFERENCES academic_years(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_batch FOREIGN KEY (academic_batch_id) REFERENCES academic_batches(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_regulation FOREIGN KEY (regulation_id) REFERENCES regulations(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_academic_year FOREIGN KEY (academic_year_id) REFERENCES academic_years(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_department FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_degree FOREIGN KEY (degree_id) REFERENCES degrees(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_year FOREIGN KEY (course_year_id) REFERENCES course_years(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_semester FOREIGN KEY (semester_id) REFERENCES semesters(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_admission_status FOREIGN KEY (admission_status_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_fee_category FOREIGN KEY (fee_category_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_student_user FOREIGN KEY (student_user_id) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_students_parent_user FOREIGN KEY (parent_user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS staff (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NOT NULL,
+  employee_no VARCHAR(40) NOT NULL,
+  title_id BIGINT UNSIGNED NULL,
+  first_name VARCHAR(120) NOT NULL,
+  last_name VARCHAR(120) NOT NULL DEFAULT '',
+  gender_id BIGINT UNSIGNED NULL,
+  date_of_birth DATE NULL,
+  religion_id BIGINT UNSIGNED NULL,
+  category_id BIGINT UNSIGNED NULL,
+  marital_status_id BIGINT UNSIGNED NULL,
+  mobile_no VARCHAR(30) NOT NULL DEFAULT '',
+  email VARCHAR(190) NOT NULL DEFAULT '',
+  blood_group_id BIGINT UNSIGNED NULL,
+  employee_category_id BIGINT UNSIGNED NULL,
+  joining_date DATE NULL,
+  department_id BIGINT UNSIGNED NULL,
+  designation_id BIGINT UNSIGNED NULL,
+  employment_status_id BIGINT UNSIGNED NULL,
+  mode_of_employment_id BIGINT UNSIGNED NULL,
+  reporting_to BIGINT UNSIGNED NULL,
+  aadhaar_no VARCHAR(30) NOT NULL DEFAULT '',
+  pan_code VARCHAR(30) NOT NULL DEFAULT '',
+  bank_name VARCHAR(120) NOT NULL DEFAULT '',
+  bank_account VARCHAR(80) NOT NULL DEFAULT '',
+  ifsc_code VARCHAR(20) NOT NULL DEFAULT '',
+  login_id VARCHAR(120) NOT NULL DEFAULT '',
+  role_id BIGINT UNSIGNED NULL,
+  relieving_date DATE NULL,
+  termination_reason TEXT NULL,
+  is_reporting_person BOOLEAN NOT NULL DEFAULT FALSE,
+  is_login_access BOOLEAN NOT NULL DEFAULT FALSE,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  image_data_url MEDIUMTEXT NULL,
+  user_id BIGINT UNSIGNED NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_staff_college_employee (college_id, employee_no),
+  UNIQUE KEY uq_staff_user (user_id),
+  CONSTRAINT fk_staff_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE CASCADE,
+  CONSTRAINT fk_staff_department FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL,
+  CONSTRAINT fk_staff_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE SET NULL,
+  CONSTRAINT fk_staff_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_staff_reporting FOREIGN KEY (reporting_to) REFERENCES staff(id) ON DELETE SET NULL,
+  CONSTRAINT fk_staff_title FOREIGN KEY (title_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_staff_gender FOREIGN KEY (gender_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_staff_religion FOREIGN KEY (religion_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_staff_category FOREIGN KEY (category_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_staff_marital FOREIGN KEY (marital_status_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_staff_blood_group FOREIGN KEY (blood_group_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_staff_employee_category FOREIGN KEY (employee_category_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_staff_designation FOREIGN KEY (designation_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_staff_employment_status FOREIGN KEY (employment_status_id) REFERENCES meta_data_values(id) ON DELETE SET NULL,
+  CONSTRAINT fk_staff_mode_employment FOREIGN KEY (mode_of_employment_id) REFERENCES meta_data_values(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS staff_experience (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  staff_id BIGINT UNSIGNED NOT NULL,
+  from_date DATE NOT NULL,
+  to_date DATE NULL,
+  worked_institution VARCHAR(180) NOT NULL,
+  total_experience_year DECIMAL(5,2) NOT NULL DEFAULT 0,
+  designation VARCHAR(120) NOT NULL,
+  CONSTRAINT fk_staff_experience_staff FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS staff_education (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  staff_id BIGINT UNSIGNED NOT NULL,
+  course_degree VARCHAR(120) NOT NULL,
+  year_of_completion SMALLINT UNSIGNED NULL,
+  percentage DECIMAL(5,2) NULL,
+  studied_institution VARCHAR(180) NOT NULL,
+  CONSTRAINT fk_staff_education_staff FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS staff_semester_allocations (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NOT NULL,
+  staff_id BIGINT UNSIGNED NOT NULL,
+  academic_year_id BIGINT UNSIGNED NOT NULL,
+  course_id BIGINT UNSIGNED NOT NULL,
+  degree_id BIGINT UNSIGNED NOT NULL,
+  year_id BIGINT UNSIGNED NOT NULL,
+  semester_id BIGINT UNSIGNED NOT NULL,
+  class_name VARCHAR(80) NOT NULL,
+  section VARCHAR(80) NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_staff_semester_class (college_id, staff_id, academic_year_id, semester_id, class_name, section),
+  KEY ix_staff_semester_scope (college_id, semester_id, class_name, section),
+  CONSTRAINT fk_staff_sem_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE CASCADE,
+  CONSTRAINT fk_staff_sem_staff FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE CASCADE,
+  CONSTRAINT fk_staff_sem_academic_year FOREIGN KEY (academic_year_id) REFERENCES academic_years(id) ON DELETE CASCADE,
+  CONSTRAINT fk_staff_sem_course FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
+  CONSTRAINT fk_staff_sem_degree FOREIGN KEY (degree_id) REFERENCES degrees(id) ON DELETE CASCADE,
+  CONSTRAINT fk_staff_sem_year FOREIGN KEY (year_id) REFERENCES course_years(id) ON DELETE CASCADE,
+  CONSTRAINT fk_staff_sem_semester FOREIGN KEY (semester_id) REFERENCES semesters(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS staff_subject_allocations (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NOT NULL,
+  staff_id BIGINT UNSIGNED NOT NULL,
+  academic_year_id BIGINT UNSIGNED NOT NULL,
+  semester_id BIGINT UNSIGNED NOT NULL,
+  subject_id BIGINT UNSIGNED NOT NULL,
+  class_name VARCHAR(80) NOT NULL,
+  section VARCHAR(80) NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_staff_subject_class (college_id, staff_id, academic_year_id, semester_id, subject_id, class_name, section),
+  KEY ix_staff_subject_scope (college_id, semester_id, class_name, section),
+  CONSTRAINT fk_staff_subject_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE CASCADE,
+  CONSTRAINT fk_staff_subject_staff FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE CASCADE,
+  CONSTRAINT fk_staff_subject_academic_year FOREIGN KEY (academic_year_id) REFERENCES academic_years(id) ON DELETE CASCADE,
+  CONSTRAINT fk_staff_subject_semester FOREIGN KEY (semester_id) REFERENCES semesters(id) ON DELETE CASCADE,
+  CONSTRAINT fk_staff_subject_subject FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS student_attendance (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NOT NULL,
+  student_id BIGINT UNSIGNED NOT NULL,
+  academic_year_id BIGINT UNSIGNED NULL,
+  semester_id BIGINT UNSIGNED NULL,
+  class_name VARCHAR(80) NOT NULL DEFAULT '',
+  section VARCHAR(80) NOT NULL DEFAULT '',
+  attendance_date DATE NOT NULL,
+  status ENUM('Present', 'Absent', 'OD') NOT NULL,
+  marked_by BIGINT UNSIGNED NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_student_attendance_date (college_id, student_id, attendance_date),
+  KEY ix_student_attendance_month (college_id, attendance_date, semester_id, class_name, section),
+  CONSTRAINT fk_student_attendance_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE CASCADE,
+  CONSTRAINT fk_student_attendance_student FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
+  CONSTRAINT fk_student_attendance_year FOREIGN KEY (academic_year_id) REFERENCES academic_years(id) ON DELETE SET NULL,
+  CONSTRAINT fk_student_attendance_semester FOREIGN KEY (semester_id) REFERENCES semesters(id) ON DELETE SET NULL,
+  CONSTRAINT fk_student_attendance_marker FOREIGN KEY (marked_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS staff_attendance (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NOT NULL,
+  staff_id BIGINT UNSIGNED NOT NULL,
+  attendance_date DATE NOT NULL,
+  status ENUM('Present', 'Absent', 'OD') NOT NULL,
+  day_type ENUM('Full Day', 'Half Day') NOT NULL DEFAULT 'Full Day',
+  in_time TIME NULL,
+  out_time TIME NULL,
+  marked_by BIGINT UNSIGNED NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_staff_attendance_date (college_id, staff_id, attendance_date),
+  KEY ix_staff_attendance_month (college_id, attendance_date, staff_id),
+  CONSTRAINT fk_staff_attendance_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE CASCADE,
+  CONSTRAINT fk_staff_attendance_staff FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE CASCADE,
+  CONSTRAINT fk_staff_attendance_marker FOREIGN KEY (marked_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS grading_systems (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_grading_system_college_name (college_id, name),
+  CONSTRAINT fk_grading_system_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS grades (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  grading_system_id BIGINT UNSIGNED NOT NULL,
+  name VARCHAR(40) NOT NULL,
+  from_mark DECIMAL(5,2) NOT NULL,
+  to_mark DECIMAL(5,2) NOT NULL,
+  result ENUM('Pass', 'Fail') NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_grade_system_name (grading_system_id, name),
+  CONSTRAINT fk_grade_system FOREIGN KEY (grading_system_id) REFERENCES grading_systems(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS exams (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NOT NULL,
+  academic_year_id BIGINT UNSIGNED NOT NULL,
+  course_id BIGINT UNSIGNED NOT NULL,
+  degree_id BIGINT UNSIGNED NOT NULL,
+  year_id BIGINT UNSIGNED NOT NULL,
+  semester_id BIGINT UNSIGNED NOT NULL,
+  class_name VARCHAR(80) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  is_published BOOLEAN NOT NULL DEFAULT FALSE,
+  created_by BIGINT UNSIGNED NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_exam_class_name (college_id, academic_year_id, semester_id, class_name, name),
+  KEY ix_exams_class (college_id, academic_year_id, semester_id, class_name),
+  CONSTRAINT fk_exams_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE CASCADE,
+  CONSTRAINT fk_exams_academic_year FOREIGN KEY (academic_year_id) REFERENCES academic_years(id) ON DELETE CASCADE,
+  CONSTRAINT fk_exams_course FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
+  CONSTRAINT fk_exams_degree FOREIGN KEY (degree_id) REFERENCES degrees(id) ON DELETE CASCADE,
+  CONSTRAINT fk_exams_year FOREIGN KEY (year_id) REFERENCES course_years(id) ON DELETE CASCADE,
+  CONSTRAINT fk_exams_semester FOREIGN KEY (semester_id) REFERENCES semesters(id) ON DELETE CASCADE,
+  CONSTRAINT fk_exams_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS exam_sections (
+  exam_id BIGINT UNSIGNED NOT NULL,
+  section VARCHAR(80) NOT NULL,
+  marks_published BOOLEAN NOT NULL DEFAULT FALSE,
+  PRIMARY KEY (exam_id, section),
+  CONSTRAINT fk_exam_sections_exam FOREIGN KEY (exam_id) REFERENCES exams(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS exam_schedules (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  exam_id BIGINT UNSIGNED NOT NULL,
+  subject_id BIGINT UNSIGNED NOT NULL,
+  exam_date DATE NOT NULL,
+  session VARCHAR(80) NOT NULL,
+  from_time TIME NOT NULL,
+  to_time TIME NOT NULL,
+  is_grade BOOLEAN NOT NULL DEFAULT FALSE,
+  is_mark BOOLEAN NOT NULL DEFAULT TRUE,
+  grading_system_id BIGINT UNSIGNED NULL,
+  total_marks DECIMAL(7,2) NULL,
+  pass_mark DECIMAL(7,2) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_exam_schedule_slot (exam_id, subject_id, exam_date, from_time),
+  CONSTRAINT fk_exam_schedule_exam FOREIGN KEY (exam_id) REFERENCES exams(id) ON DELETE CASCADE,
+  CONSTRAINT fk_exam_schedule_subject FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_exam_schedule_grading FOREIGN KEY (grading_system_id) REFERENCES grading_systems(id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS exam_schedule_sections (
+  schedule_id BIGINT UNSIGNED NOT NULL,
+  section VARCHAR(80) NOT NULL,
+  PRIMARY KEY (schedule_id, section),
+  CONSTRAINT fk_exam_schedule_sections_schedule FOREIGN KEY (schedule_id) REFERENCES exam_schedules(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS exam_marks (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  schedule_id BIGINT UNSIGNED NOT NULL,
+  student_id BIGINT UNSIGNED NOT NULL,
+  score DECIMAL(7,2) NULL,
+  grade_id BIGINT UNSIGNED NULL,
+  remarks VARCHAR(500) NOT NULL DEFAULT '',
+  entered_by BIGINT UNSIGNED NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_exam_mark_student (schedule_id, student_id),
+  CONSTRAINT fk_exam_marks_schedule FOREIGN KEY (schedule_id) REFERENCES exam_schedules(id) ON DELETE CASCADE,
+  CONSTRAINT fk_exam_marks_student FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
+  CONSTRAINT fk_exam_marks_grade FOREIGN KEY (grade_id) REFERENCES grades(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_exam_marks_entered_by FOREIGN KEY (entered_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS period_timings (
@@ -238,6 +743,10 @@ JOIN (
   UNION ALL SELECT 'app-settings', 'Subjects', 'subjects', 60
   UNION ALL SELECT 'app-settings', 'Staff Subject Allocation', 'staff-subject-allocation', 70
   UNION ALL SELECT 'app-settings', 'Staff Sem Allocation', 'staff-sem-allocation', 80
+  UNION ALL SELECT 'app-settings', 'Academic Year', 'academic-year', 90
+  UNION ALL SELECT 'app-settings', 'Academic Batch', 'academic-batch', 100
+  UNION ALL SELECT 'app-settings', 'Regulation', 'regulation', 110
+  UNION ALL SELECT 'app-settings', 'Holidays', 'holidays', 120
   UNION ALL SELECT 'students', 'Add Student', 'add-student', 10
   UNION ALL SELECT 'students', 'Student', 'student', 20
   UNION ALL SELECT 'students', 'View Students', 'view-students', 30
@@ -246,10 +755,12 @@ JOIN (
   UNION ALL SELECT 'student-attendance', 'Attendance Entry', 'student-attendance-entry', 10
   UNION ALL SELECT 'student-attendance', 'Attendance View', 'student-attendance-view', 20
   UNION ALL SELECT 'student-attendance', 'Attendance Monthly View', 'student-attendance-monthly-view', 30
+  UNION ALL SELECT 'student-attendance', 'Attendance Report', 'student-attendance-report', 40
   UNION ALL SELECT 'staff-attendance', 'Attendance Entry', 'staff-attendance-entry', 10
   UNION ALL SELECT 'staff-attendance', 'Attendance View', 'staff-attendance-view', 20
   UNION ALL SELECT 'staff-attendance', 'Attendance Monthly View', 'staff-attendance-monthly-view', 30
   UNION ALL SELECT 'staff-attendance', 'Attendance to Biometric Record', 'staff-attendance-to-biometric-record', 40
+  UNION ALL SELECT 'staff-attendance', 'Attendance Report', 'staff-attendance-report', 50
   UNION ALL SELECT 'activities', 'Assignment', 'assignment', 10
   UNION ALL SELECT 'activities', 'Activity', 'activity', 20
   UNION ALL SELECT 'activities', 'Notes', 'notes', 30
@@ -261,6 +772,7 @@ JOIN (
   UNION ALL SELECT 'exams', 'Exam Schedule', 'exam-schedule', 20
   UNION ALL SELECT 'exams', 'Mark Entry', 'mark-entry', 30
   UNION ALL SELECT 'exams', 'Mark Sheet', 'mark-sheet', 40
+  UNION ALL SELECT 'exams', 'Grading Systems', 'grading-systems', 50
   UNION ALL SELECT 'time-table', 'Period Timings', 'period-timings', 10
   UNION ALL SELECT 'time-table', 'Time Table', 'time-table-entry', 20
   UNION ALL SELECT 'time-table', 'View Time Table', 'view-time-table', 30

@@ -4,9 +4,9 @@ CollegeERP is a React application with Vercel serverless API routes and TiDB Clo
 
 ## Database setup
 
-For a new database, run [`database/schema.sql`](./database/schema.sql). It creates the platform, tenant, role/page, course/student, and timetable tables and seeds the requested module/page catalog. The initial setup screen creates the first **Superadmin**; there is no hard-coded Superadmin login.
+For a new database, run [`database/schema.sql`](./database/schema.sql). It creates the platform, tenant, role/page, academic, profile, timetable, attendance, and exam tables and seeds the requested module/page catalog. The initial setup screen creates the first **Superadmin**; there is no hard-coded Superadmin login.
 
-If you already installed the earlier CollegeERP schema, back up your database, run [`database/upgrade-existing.sql`](./database/upgrade-existing.sql) once, then run `database/schema.sql` to seed the new catalog and Superadmin page access.
+For an original CollegeERP database, back it up and run [`database/upgrade-existing.sql`](./database/upgrade-existing.sql) once, then [`database/schema.sql`](./database/schema.sql), [`database/upgrade-academic-management.sql`](./database/upgrade-academic-management.sql), and [`database/upgrade-attendance-exams.sql`](./database/upgrade-attendance-exams.sql) in that order. If academic management is already installed, run `schema.sql` and then `upgrade-attendance-exams.sql`. The migrations extend existing student/course records, add role landing-page support, and grant new workflow pages to each college's `Administration` role while preserving custom role permissions. Do not run one-time migrations more than once.
 
 Configure these environment variables in Vercel:
 
@@ -26,9 +26,9 @@ Organization and college lists support name search and 25-record pagination. The
 
 ## College pages
 
-The requested college modules/pages are seeded in `modules` and `pages` and are available for assignment through role permissions. The timetable pages are implemented: period timings, timetable entry, class timetable matrix, staff timetable matrix, and personal staff/student timetable pages. A student's personal timetable uses the student's email, class, and section to find the profile; staff timetable matches the teacher name to the signed-in user's name. Link those records in Student/Staff account setup for personal views to resolve.
+The requested college modules/pages are seeded in `modules` and `pages` and are available for assignment through role permissions. Roles can select a landing page from their allowed pages. Parent accounts can switch between linked students; the selected student context is validated on student-portal requests and is held in the current app session. Timetable pages include period timings, timetable entry, class timetable matrix, staff timetable matrix, and personal staff/student timetable pages. A student's personal timetable uses the selected or linked student profile's class and section; staff timetable matches the teacher name to the signed-in user's name.
 
-Other requested menu entries are available as role-assignable placeholder pages for later workflow implementation.
+App Settings includes tenant-scoped departments, courses, degrees, years, semesters, academic years and batches, regulations, holidays, subjects, and staff allocation pages. System Settings → Master Data manages metadata definitions and their dropdown values. Staff profiles support login provisioning and experience/education records; student profiles include family, academic, and optional student/parent portal accounts. Student/staff attendance entry, views, reports, personal attendance, grading systems, exam schedules, marks, and student portal exam/marksheet pages are available to roles granted the corresponding pages. Staff attendance defaults to 09:00–16:00; Full Day/Half Day is explicitly selected during entry.
 
 ## Access and storage
 
