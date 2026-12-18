@@ -159,6 +159,111 @@ test("student list search and class/section filters stay tenant-scoped and pagin
   assert.deepEqual(listCall.params.slice(-2), ["Year 1", "A"]);
 });
 
+test("student list returns course, degree, and year names for the requested columns", async () => {
+  let listQuery = "";
+  const db = authorizedDb((sql) => {
+    if (sql.includes("COUNT(*) AS total")) return [[{ total: 1 }]];
+    if (sql.includes("SELECT s.*")) {
+      listQuery = sql;
+      return [[{
+        id: 8, student_no: "STU-08", display_name: "Alex Student", course_name: "Science",
+        degree_name: "BSc", year_name: "Year 1", mobile_no: "1234567890",
+      }]];
+    }
+    throw new Error(`Unexpected SQL: ${sql}`);
+  });
+  const res = response();
+
+  await handleProfileRoutes(
+    db,
+    { ...request(), url: "/api?search=Alex&page=1" },
+    res,
+    ["students"],
+    "GET",
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.match(listQuery, /c\.name AS course_name/);
+  assert.match(listQuery, /d\.name AS degree_name/);
+  assert.match(listQuery, /cy\.name AS year_name/);
+  assert.match(listQuery, /LEFT JOIN courses c/);
+  assert.match(listQuery, /LEFT JOIN degrees d/);
+  assert.match(listQuery, /LEFT JOIN course_years cy/);
+  assert.equal(res.body.students[0].course_name, "Science");
+});
+
+test("View Students search and academic filters return 30 tenant-scoped cards", async () => {
+  const calls = [];
+  const db = authorizedDb((sql, params = []) => {
+    calls.push({ sql, params });
+    if (sql.includes("COUNT(*) AS total")) return [[{ total: 31 }]];
+    if (sql.includes("SELECT s.*")) return [[{ id: 8, student_no: "STU-08" }]];
+    throw new Error(`Unexpected SQL: ${sql}`);
+  });
+  const res = response();
+
+  await handleProfileRoutes(
+    db,
+    {
+      ...request(),
+      url: "/api?view=1&page=2&search=parent%20phone&course_id=4&degree_id=5&year_id=6&semester_id=7&academic_year_id=8",
+    },
+    res,
+    ["students"],
+    "GET",
+  );
+
+  const listCall = calls.find(({ sql }) => sql.includes("SELECT s.*"));
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.page_size, 30);
+  assert.match(listCall.sql, /s\.father_mobile_no LIKE \?/);
+  assert.match(listCall.sql, /s\.mother_mobile_no LIKE \?/);
+  assert.match(listCall.sql, /s\.guardian_mobile_no LIKE \?/);
+  assert.match(listCall.sql, /s\.course_id = \?/);
+  assert.match(listCall.sql, /s\.degree_id = \?/);
+  assert.match(listCall.sql, /s\.course_year_id = \?/);
+  assert.match(listCall.sql, /s\.semester_id = \?/);
+  assert.match(listCall.sql, /s\.academic_year_id = \?/);
+  assert.match(listCall.sql, /LIMIT 30 OFFSET 30$/);
+  assert.deepEqual(listCall.params.slice(-5), [4, 5, 6, 7, 8]);
+  assert.deepEqual(db.calls.find(({ sql }) => sql.includes("SELECT 1 FROM roles_pages")).params.slice(1, 2), ["view-students"]);
+});
+
+test("student dashboard returns tenant-scoped details, published records, and linked siblings", async () => {
+  const calls = [];
+  const db = authorizedDb((sql, params = []) => {
+    calls.push({ sql, params });
+    if (sql.includes("FROM students s") && sql.includes("WHERE s.id = ?")) {
+      return [[{ id: 8, college_id: 9, parent_user_id: 21, student_no: "STU-08" }]];
+    }
+    if (sql.includes("FROM student_attendance")) return [[{ attendance_date: "2025-01-03", status: "Present" }]];
+    if (sql.includes("FROM exam_marks m")) return [[{ exam_name: "Midterm", subject_name: "Maths" }]];
+    if (sql.includes("s.parent_user_id = ?")) return [[{ id: 9, student_no: "STU-09" }]];
+    throw new Error(`Unexpected SQL: ${sql}`);
+  });
+  const res = response();
+
+  await handleProfileRoutes(
+    db,
+    { ...request(), url: "/api/academic/students/8/dashboard" },
+    res,
+    ["students", "8", "dashboard"],
+    "GET",
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.student.student_no, "STU-08");
+  assert.equal(res.body.attendance[0].status, "Present");
+  assert.equal(res.body.marks[0].exam_name, "Midterm");
+  assert.equal(res.body.siblings[0].student_no, "STU-09");
+  assert.equal(res.body.club_activities.configured, false);
+  assert.equal(res.body.fees.configured, false);
+  const detailCall = calls.find(({ sql }) => sql.includes("WHERE s.id = ?"));
+  assert.deepEqual(detailCall.params, [8, 9]);
+  assert.match(calls.find(({ sql }) => sql.includes("FROM exam_marks m")).sql, /section\.marks_published = TRUE/);
+  assert.deepEqual(db.calls.find(({ sql }) => sql.includes("SELECT 1 FROM roles_pages")).params.slice(1, 2), ["view-students"]);
+});
+
 test("staff profile listing only queries columns present on the staff table", async () => {
   const calls = [];
   const token = createSession({ id: 12 });

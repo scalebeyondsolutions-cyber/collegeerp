@@ -911,17 +911,10 @@ function ProfilePage({ kind, addOnly = false, onNavigate }) {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [classFilter, setClassFilter] = useState("");
-  const [sectionFilter, setSectionFilter] = useState("");
-  const [appliedClass, setAppliedClass] = useState("");
-  const [appliedSection, setAppliedSection] = useState("");
   const [editing, setEditing] = useState(addOnly ? {} : null);
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
-  const params = !isStaff
-    ? `&class_name=${encodeURIComponent(appliedClass)}&section=${encodeURIComponent(appliedSection)}`
-    : "";
-  const data = usePagedRows(resource, key, query, page, params);
+  const data = usePagedRows(resource, key, query, page);
   function edit(row = {}) {
     setEditing(!isStaff && !row.first_name ? { ...row, first_name: row.name || "" } : row);
     setFormError("");
@@ -960,8 +953,8 @@ function ProfilePage({ kind, addOnly = false, onNavigate }) {
     { key: "designation_name", label: "Designation" }, { key: "department_name", label: "Department" },
   ] : [
     { key: "student_no", label: "Student ID" }, { key: "display_name", label: "Student" },
-    { key: "class_name", label: "Class" }, { key: "section", label: "Section" },
-    { key: "registration_no", label: "Registration No" }, { key: "mobile_no", label: "Mobile No" },
+    { key: "academic_program", label: "Course - Degree - Year", render: (row) => [row.course_name, row.degree_name, row.year_name].filter(Boolean).join(" - ") || "—" },
+    { key: "mobile_no", label: "Mobile No" },
   ];
   return <>
     <PageHeader eyebrow={isStaff ? "STAFF" : "STUDENTS"} title={isStaff ? "Staff" : "Students"} description={isStaff ? "Manage staff profiles and portal access." : "Search and maintain student profiles."} action={<button className="button primary" onClick={() => onNavigate(isStaff ? "add-staff" : "add-student")}>＋ Add {isStaff ? "Staff" : "Student"}</button>} />
@@ -969,10 +962,6 @@ function ProfilePage({ kind, addOnly = false, onNavigate }) {
     <div className="list-toolbar">
       <form className="search-form" onSubmit={(event) => { event.preventDefault(); setPage(1); setQuery(search); }}>
         <input aria-label={isStaff ? "Search staff" : "Search students"} placeholder={isStaff ? "Search staff no, name, phone, email…" : "Search name, phone, email, register no, student ID…"} value={search} onChange={(event) => setSearch(event.target.value)} />
-        {!isStaff && <>
-          <input aria-label="Filter by class" placeholder="Class" value={classFilter} onChange={(event) => setClassFilter(event.target.value)} />
-          <input aria-label="Filter by section" placeholder="Section" value={sectionFilter} onChange={(event) => setSectionFilter(event.target.value)} />
-        </>}
         <button className="button secondary">Search</button>
       </form>
       <div className="pagination">
@@ -983,6 +972,200 @@ function ProfilePage({ kind, addOnly = false, onNavigate }) {
       </div>
     </div>
     <section className="panel">{data.loading ? <p className="loading">Loading {isStaff ? "staff" : "students"}…</p> : <DataTable columns={columns} rows={data.rows} onEdit={edit} onDelete={remove} />}</section>
+  </>;
+}
+
+function ViewStudentsPage() {
+  const [options, setOptions] = useState({ academic_years: [], courses: [], degrees: [], years: [], semesters: [] });
+  const [filters, setFilters] = useState({
+    academic_year_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "",
+  });
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [students, setStudents] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [selectedId, setSelectedId] = useState(null);
+  const [dashboard, setDashboard] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    api("academic/students/view-options")
+      .then((result) => { if (active) setOptions(result); })
+      .catch((issue) => { if (active) setError(issue.message); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams({ view: "1", page: String(page), page_size: "30" });
+    if (query) params.set("search", query);
+    for (const [field, value] of Object.entries(filters)) {
+      if (value) params.set(field, value);
+    }
+    setLoading(true);
+    api(`academic/students?${params}`)
+      .then((result) => {
+        if (!active) return;
+        setStudents(result.students || []);
+        setTotal(Number(result.total) || 0);
+        setError("");
+      })
+      .catch((issue) => { if (active) setError(issue.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [filters, page, query]);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setDashboard(null);
+      setDetailError("");
+      return undefined;
+    }
+    let active = true;
+    setDashboard(null);
+    setDetailLoading(true);
+    setDetailError("");
+    api(`academic/students/${selectedId}/dashboard`)
+      .then((result) => { if (active) setDashboard(result); })
+      .catch((issue) => { if (active) setDetailError(issue.message); })
+      .finally(() => { if (active) setDetailLoading(false); });
+    return () => { active = false; };
+  }, [selectedId]);
+
+  function updateFilter(field, value) {
+    setFilters((current) => {
+      const next = { ...current, [field]: value };
+      if (field === "course_id") Object.assign(next, { degree_id: "", year_id: "", semester_id: "" });
+      if (field === "degree_id") Object.assign(next, { year_id: "", semester_id: "" });
+      if (field === "year_id") next.semester_id = "";
+      return next;
+    });
+    setPage(1);
+  }
+
+  if (selectedId) {
+    const student = dashboard?.student;
+    const details = student ? [
+      ["Student ID", student.student_no], ["Roll No", student.roll_no], ["Registration No", student.registration_no],
+      ["Name", [student.title_name, student.first_name, student.last_name].filter(Boolean).join(" ") || student.name],
+      ["Gender", student.gender_name], ["Date Of Birth", student.date_of_birth], ["Mobile No", student.mobile_no],
+      ["Email", student.email], ["Admission Category", student.admission_category_name], ["Nationality", student.nationality],
+      ["Aadhaar No", student.aadhaar_no], ["Religion", student.religion_name], ["Community", student.community_name],
+      ["Caste", student.caste], ["Student Type", student.student_type_name], ["Blood Group", student.blood_group_name],
+      ["Address", student.address], ["Country", student.country], ["State", student.state], ["District", student.district],
+      ["City", student.city], ["Academic Year", student.academic_year_name], ["Department", student.department_name],
+      ["Course", student.course_name], ["Degree", student.degree_name], ["Year", student.year_name],
+      ["Semester", student.semester_name], ["Date Of Enrollment", student.date_of_enrollment],
+      ["Admission Status", student.admission_status_name], ["Fee Category", student.fee_category_name],
+      ["University Register No", student.university_register_no], ["College Enrollment No", student.college_enrollment_no],
+      ["Parent Login", student.parent_user_name], ["Parent Login ID", student.parent_login_id],
+      ["Father", student.father_name], ["Father Mobile", student.father_mobile_no], ["Father Email", student.father_email],
+      ["Mother", student.mother_name], ["Mother Mobile", student.mother_mobile_no], ["Mother Email", student.mother_email],
+      ["Guardian", student.guardian_name], ["Guardian Mobile", student.guardian_mobile_no], ["Guardian Email", student.guardian_email],
+      ["Status", student.status], ["Hostel", student.is_hostel ? "Yes" : "No"], ["Transport", student.is_transport ? "Yes" : "No"],
+    ] : [];
+    return <>
+      <PageHeader eyebrow="STUDENT PROFILE" title={student ? `${student.first_name || student.name} ${student.last_name || ""}`.trim() : "Student details"} description={student ? `Student ID ${student.student_no}` : "Loading the selected student profile."} action={<button className="button secondary" onClick={() => setSelectedId(null)}>← Back to students</button>} />
+      <ErrorMessage>{detailError}</ErrorMessage>
+      {detailLoading && <section className="panel"><p className="loading">Loading student details…</p></section>}
+      {student && <>
+        <section className="panel student-detail-identity">
+          {student.image_data_url ? <img src={student.image_data_url} alt="" /> : <span className="student-card-avatar">{(student.first_name || student.name || "?").slice(0, 1).toUpperCase()}</span>}
+          <div><h2>{[student.title_name, student.first_name, student.last_name].filter(Boolean).join(" ") || student.name}</h2><p>{[student.course_name, student.degree_name, student.year_name, student.semester_name].filter(Boolean).join(" - ") || "Academic details not assigned"}</p></div>
+        </section>
+        <section className="panel student-detail-section">
+          <h2>Student Information</h2>
+          <dl className="student-detail-fields">{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value === null || value === undefined || value === "" ? "—" : String(value)}</dd></div>)}</dl>
+        </section>
+        <section className="panel student-detail-section">
+          <h2>Marksheet</h2>
+          <DataTable columns={[
+            { key: "exam_name", label: "Exam" }, { key: "academic_year_name", label: "Academic Year" },
+            { key: "subject_name", label: "Subject" }, { key: "exam_date", label: "Date" },
+            { key: "score", label: "Score", render: (row) => row.score ?? row.grade_name ?? "—" },
+            { key: "total_marks", label: "Maximum Mark" }, { key: "result", label: "Result" },
+            { key: "remarks", label: "Remarks" },
+          ]} rows={dashboard?.marks || []} emptyText="No published marks are available for this student." />
+        </section>
+        <section className="panel student-detail-section">
+          <h2>Attendance <span className="muted">(most recent 30 marked days)</span></h2>
+          <DataTable columns={[
+            { key: "attendance_date", label: "Date" }, { key: "status", label: "Attendance" },
+          ]} rows={dashboard?.attendance || []} emptyText="No attendance has been marked for this student." />
+        </section>
+        <section className="panel student-detail-section">
+          <h2>Club Activities</h2>
+          {dashboard?.club_activities?.configured
+            ? <DataTable columns={[{ key: "activity_name", label: "Activity" }]} rows={dashboard.club_activities.records} emptyText="No club activities found." />
+            : <p className="muted">Club activity records are not configured in this workspace yet.</p>}
+        </section>
+        <section className="panel student-detail-section">
+          <h2>Fees</h2>
+          {dashboard?.fees?.configured
+            ? <DataTable columns={[{ key: "fee_name", label: "Fee" }]} rows={dashboard.fees.records} emptyText="No fee records found." />
+            : <p className="muted">Fee records are not configured in this workspace yet.</p>}
+        </section>
+        <section className="panel student-detail-section">
+          <h2>Linked Siblings</h2>
+          {!dashboard?.siblings?.length
+            ? <p className="muted">No other student profiles are linked to this parent login.</p>
+            : <div className="student-sibling-grid">{dashboard.siblings.map((sibling) => <button className="student-sibling-card" key={sibling.id} onClick={() => setSelectedId(sibling.id)}>
+              {sibling.image_data_url ? <img src={sibling.image_data_url} alt="" /> : <span className="student-card-avatar">{(sibling.first_name || sibling.name || "?").slice(0, 1).toUpperCase()}</span>}
+              <span><strong>{[sibling.first_name, sibling.last_name].filter(Boolean).join(" ") || sibling.name}</strong><small>{sibling.student_no}</small><small>{[sibling.course_name, sibling.degree_name, sibling.year_name, sibling.semester_name].filter(Boolean).join(" - ") || "Academic details not assigned"}</small></span>
+            </button>)}</div>}
+        </section>
+      </>}
+    </>;
+  }
+
+  const pageSize = 30;
+  const degreeOptions = options.degrees.filter((row) => !filters.course_id || String(row.course_id) === filters.course_id);
+  const yearOptions = options.years.filter((row) =>
+    (!filters.course_id || String(row.course_id) === filters.course_id)
+    && (!filters.degree_id || String(row.degree_id) === filters.degree_id));
+  const semesterOptions = options.semesters.filter((row) =>
+    (!filters.course_id || String(row.course_id) === filters.course_id)
+    && (!filters.degree_id || String(row.degree_id) === filters.degree_id)
+    && (!filters.year_id || String(row.year_id) === filters.year_id));
+  return <>
+    <PageHeader eyebrow="STUDENTS" title="View Students" description="Browse student profiles, academic details, attendance, marks, and linked siblings." />
+    <ErrorMessage>{error}</ErrorMessage>
+    <div className="student-view-filters">
+      <SelectField label="Academic Year" value={filters.academic_year_id} onChange={(value) => updateFilter("academic_year_id", value)} options={options.academic_years.map((row) => ({ value: row.id, label: row.name }))} />
+      <SelectField label="Course" value={filters.course_id} onChange={(value) => updateFilter("course_id", value)} options={options.courses.map((row) => ({ value: row.id, label: row.name }))} />
+      <SelectField label="Degree" value={filters.degree_id} onChange={(value) => updateFilter("degree_id", value)} options={degreeOptions.map((row) => ({ value: row.id, label: row.name }))} />
+      <SelectField label="Year" value={filters.year_id} onChange={(value) => updateFilter("year_id", value)} options={yearOptions.map((row) => ({ value: row.id, label: row.name }))} />
+      <SelectField label="Semester" value={filters.semester_id} onChange={(value) => updateFilter("semester_id", value)} options={semesterOptions.map((row) => ({ value: row.id, label: row.name }))} />
+    </div>
+    <div className="list-toolbar student-view-toolbar">
+      <form className="search-form" onSubmit={(event) => { event.preventDefault(); setPage(1); setQuery(search.trim()); }}>
+        <input aria-label="Search students" placeholder="Search student ID, name, mobile, or parent mobile…" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <button className="button secondary">Search</button>
+      </form>
+      <span className="muted">{total ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} of ${total} students` : "0 students"}</span>
+    </div>
+    {loading
+      ? <section className="panel"><p className="loading">Loading students…</p></section>
+      : students.length
+        ? <section className="student-view-grid">{students.map((student) => <button className="student-view-card" key={student.id} onClick={() => setSelectedId(student.id)}>
+          {student.image_data_url ? <img src={student.image_data_url} alt="" /> : <span className="student-card-avatar">{(student.first_name || student.name || "?").slice(0, 1).toUpperCase()}</span>}
+          <span className="student-view-card-details">
+            <strong>{[student.first_name, student.last_name].filter(Boolean).join(" ") || student.name}</strong>
+            <small>ID: {student.student_no}</small>
+            <small>{[student.course_name, student.degree_name, student.year_name, student.semester_name].filter(Boolean).join(" - ") || "Academic details not assigned"}</small>
+          </span>
+        </button>)}</section>
+        : <section className="panel"><div className="empty-state"><strong>No students found</strong><p>Adjust your filters or search terms and try again.</p></div></section>}
+    <div className="pagination student-view-pagination">
+      <button className="button secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
+      <span>Page {page} of {Math.max(1, Math.ceil(total / pageSize))}</span>
+      <button className="button secondary" disabled={page >= Math.ceil(total / pageSize)} onClick={() => setPage(page + 1)}>Next</button>
+    </div>
   </>;
 }
 
@@ -1679,6 +1862,7 @@ export default function App() {
   else if (activePage === "staffs") content = <ProfilePage kind="staff" onNavigate={navigate} />;
   else if (activePage === "add-staff") content = <ProfilePage kind="staff" addOnly onNavigate={navigate} />;
   else if (activePage === "student") content = <ProfilePage kind="students" onNavigate={navigate} />;
+  else if (activePage === "view-students") content = <ViewStudentsPage />;
   else if (activePage === "add-student") content = <ProfilePage kind="students" addOnly onNavigate={navigate} />;
   else if (["department", "course", "degree", "year", "semester", "academic-year", "academic-batch", "regulation", "holidays", "subjects"].includes(activePage)) {
     const resource = {

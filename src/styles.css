@@ -280,6 +280,32 @@ button.workflow-card:hover { border-color: #b9c3fa; box-shadow: 0 6px 18px #2636
 .student-card strong { color: #28344b; font: 700 14px Manrope, sans-serif; }
 .student-card span { color: #69758b; font-size: 10px; }
 .student-card small { color: #8893a6; font-size: 10px; line-height: 1.5; }
+.student-view-filters { display: grid; grid-template-columns: repeat(5, minmax(130px, 1fr)); gap: 11px; margin-bottom: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.student-view-filters .field { min-width: 0; }
+.student-view-toolbar { align-items: center; }
+.student-view-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.student-view-card { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-content: start; align-items: center; gap: 9px; min-width: 0; min-height: 102px; padding: 11px; border: 1px solid var(--line); border-radius: 9px; color: #38445a; background: #fff; text-align: left; box-shadow: 0 2px 6px #26365c05; transition: .15s ease; }
+.student-view-card:hover, .student-sibling-card:hover { border-color: #aab8f4; box-shadow: 0 6px 16px #26365c10; transform: translateY(-1px); }
+.student-view-card > img, .student-view-card > .student-card-avatar { width: 48px; height: 48px; }
+.student-view-card-details { display: grid; min-width: 0; gap: 5px; }
+.student-view-card-details strong { overflow: hidden; color: #28344b; font: 700 11px Manrope, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+.student-view-card-details small { overflow: hidden; color: #748096; font-size: 9px; line-height: 1.35; text-overflow: ellipsis; }
+.student-view-pagination { justify-content: center; margin: 18px 0; }
+.student-detail-identity { display: flex; align-items: center; gap: 17px; margin-bottom: 15px; padding: 18px; }
+.student-detail-identity img, .student-detail-identity .student-card-avatar { width: 68px; height: 68px; flex: 0 0 68px; border-radius: 50%; object-fit: cover; }
+.student-detail-identity h2, .student-detail-section h2 { margin: 0 0 7px; color: #293248; font: 700 16px Manrope, sans-serif; }
+.student-detail-identity p { margin: 0; color: #7e899d; font-size: 11px; }
+.student-detail-section { margin-bottom: 15px; padding: 18px; }
+.student-detail-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px 18px; margin: 15px 0 0; }
+.student-detail-fields > div { min-width: 0; }
+.student-detail-fields dt { margin-bottom: 4px; color: #8791a3; font-size: 9px; font-weight: 700; text-transform: uppercase; }
+.student-detail-fields dd { overflow-wrap: anywhere; margin: 0; color: #3b465b; font-size: 11px; }
+.student-sibling-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.student-sibling-card { display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 10px; padding: 11px; border: 1px solid var(--line); border-radius: 8px; background: #fff; text-align: left; transition: .15s ease; }
+.student-sibling-card img, .student-sibling-card .student-card-avatar { width: 42px; height: 42px; }
+.student-sibling-card > span:last-child { display: grid; min-width: 0; gap: 4px; }
+.student-sibling-card strong { overflow: hidden; color: #354158; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.student-sibling-card small { overflow: hidden; color: #8791a3; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .student-switch-button { display: inline-flex; align-items: center; gap: 5px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; color: #5568cd; background: #fff; font-size: 10px; font-weight: 600; }
 .student-switch-button:hover { background: #f5f6ff; }
 .active-student-label { color: #5266ce; font-size: 10px; }
@@ -289,6 +315,9 @@ button.workflow-card:hover { border-color: #b9c3fa; box-shadow: 0 6px 18px #2636
 
 @media (max-width: 900px) {
   .list-toolbar { align-items: flex-start; flex-direction: column; }
+  .student-view-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .student-view-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .student-detail-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .module-check-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .profile-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workflow-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -310,6 +339,9 @@ button.workflow-card:hover { border-color: #b9c3fa; box-shadow: 0 6px 18px #2636
   .app-shell.sidebar-collapsed .main-area { width: 100%; margin-left: 0; }
   .list-toolbar, .pagination { width: 100%; }
   .pagination { flex-wrap: wrap; }
+  .student-view-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .student-view-filters { grid-template-columns: 1fr; }
+  .student-detail-fields { grid-template-columns: 1fr; }
   .search-form { width: 100%; }
   .search-form input { flex: 1; width: auto; }
   .resource-editor .editor-fields { grid-template-columns: 1fr; }
