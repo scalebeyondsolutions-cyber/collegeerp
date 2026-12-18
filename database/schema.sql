@@ -1,3 +1,5 @@
+-- Complete fresh-install schema. Keep synchronized with the other fresh-install schema file.
+-- Existing installations must use the documented one-time upgrade scripts instead.
 CREATE DATABASE IF NOT EXISTS collegeerp;
 USE collegeerp;
 

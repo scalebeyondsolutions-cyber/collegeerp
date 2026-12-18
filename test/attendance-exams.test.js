@@ -8,6 +8,7 @@ import { getStudentForUser } from "../lib/portal.js";
 
 process.env.SESSION_SECRET = "test-session-secret-with-at-least-32-characters";
 const schema = await readFile(new URL("../database/schema.sql", import.meta.url), "utf8");
+const fullSchema = await readFile(new URL("../db.sql", import.meta.url), "utf8");
 
 function response() {
   return {
@@ -79,6 +80,10 @@ test("schema includes the attendance, allocation, exam, and role landing-page ta
     assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\(`));
   }
   assert.match(schema, /landing_page_id BIGINT UNSIGNED NULL/);
+});
+
+test("root db.sql stays identical to the canonical fresh-install schema", () => {
+  assert.equal(fullSchema, schema);
 });
 
 test("mark sheet listings only include published exams with section schedules", async () => {
