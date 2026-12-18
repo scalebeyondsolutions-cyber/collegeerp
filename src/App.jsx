@@ -1650,6 +1650,7 @@ export default function App() {
   if (activePage === "organization") content = <OrganizationsPage />;
   else if (activePage === "college") content = <CollegesPage />;
   else if (activePage === "modules") content = <ModulesPage />;
+  else if (activePage === "master-data") content = <MasterDataPage />;
   else if (activePage === "roles") content = <RolesPage />;
   else if (activePage === "users") content = <UsersPage currentUser={user} />;
   else if (activePage === "period-timings") content = <PeriodTimingsPage />;
