@@ -77,6 +77,31 @@ test("department creation rejects unsupported types before inserting", async () 
   assert.equal(inserted, false);
 });
 
+test("master data lists seed all requested dropdown definitions for the college", async () => {
+  const inserted = [];
+  const db = authorizedDb((sql, params) => {
+    if (sql.startsWith("INSERT IGNORE INTO meta_data")) {
+      inserted.push(params[1]);
+      return [{ affectedRows: 1 }];
+    }
+    if (sql.includes("FROM meta_data m LEFT JOIN")) return [[], []];
+    throw new Error(`Unexpected SQL: ${sql}`);
+  });
+  const res = response();
+
+  await handleAcademicRoutes(db, request(), res, ["meta-data"], "GET");
+
+  for (const name of [
+    "Title", "Gender", "Maritial Status", "Blood Group", "Employee Category",
+    "Religion", "Designation", "Department", "Employment Status", "Mode of Employment",
+    "Subject Type", "Religion Values", "Admission Status", "Fee Category",
+  ]) {
+    assert.ok(inserted.includes(name), `Missing default master data: ${name}`);
+  }
+  assert.ok(db.calls.filter(({ sql }) => sql.startsWith("INSERT IGNORE INTO meta_data")).every(({ params }) => params[0] === 9));
+  assert.equal(res.statusCode, 200);
+});
+
 test("academic schema contains the requested catalogs, profile tables, and pages", () => {
   for (const table of [
     "departments", "degrees", "course_years", "semesters", "academic_years",

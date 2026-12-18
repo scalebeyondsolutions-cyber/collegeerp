@@ -52,6 +52,8 @@ button { cursor: pointer; }
 .sidebar-brand > div:nth-child(2) { display: grid; gap: 4px; }
 .sidebar-brand strong { color: #fff; font: 700 15px Manrope, sans-serif; letter-spacing: -.2px; }
 .sidebar-brand span { color: #778196; font-size: 8px; font-weight: 700; letter-spacing: 1.1px; }
+.sidebar-collapse-toggle { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; margin-left: auto; border: 0; border-radius: 6px; color: #a7afc0; background: transparent; font-size: 22px; line-height: 1; }
+.sidebar-collapse-toggle:hover { color: #fff; background: #ffffff12; }
 .sidebar-close { display: none; margin-left: auto; background: transparent; color: white; border: 0; font-size: 24px; }
 .nav-home, .nav-link { display: flex; align-items: center; border: 0; color: #a7afc0; background: transparent; text-align: left; }
 .nav-home { margin: 18px 12px 9px; padding: 11px 13px; border-radius: 7px; gap: 12px; font-size: 12px; font-weight: 600; }
@@ -143,6 +145,7 @@ tbody tr:hover { background: #fcfcfe; }
 @media (max-width: 680px) {
   .sidebar { transform: translateX(-100%); transition: transform .2s ease; width: 255px; }
   .sidebar.open { transform: translateX(0); }
+  .sidebar-collapse-toggle { display: none; }
   .sidebar-close { display: block; }
   .mobile-backdrop { display: block; position: fixed; z-index: 19; inset: 0; width: 100%; border: 0; background: #141b2d70; }
   .main-area { width: 100%; margin-left: 0; }
@@ -170,10 +173,11 @@ tbody tr:hover { background: #fcfcfe; }
 .sidebar, .main-area { transition: width .18s ease, margin-left .18s ease; }
 .sidebar.collapsed { width: 72px; }
 .app-shell.sidebar-collapsed .main-area { width: calc(100% - 72px); margin-left: 72px; }
-.sidebar.collapsed .sidebar-brand { justify-content: center; padding: 0; }
+.sidebar.collapsed .sidebar-brand { justify-content: center; gap: 5px; padding: 0; }
 .sidebar.collapsed .sidebar-brand > div:nth-child(2),
 .sidebar.collapsed .nav-label,
 .sidebar.collapsed .nav-group > p { display: none; }
+.sidebar.collapsed .sidebar-collapse-toggle { margin-left: 0; }
 .sidebar.collapsed .nav-home { justify-content: center; margin-left: 12px; margin-right: 12px; padding-left: 0; padding-right: 0; }
 .sidebar.collapsed .nav-link { justify-content: center; padding-left: 0; padding-right: 0; }
 .sidebar.collapsed .nav-symbol { display: grid; }

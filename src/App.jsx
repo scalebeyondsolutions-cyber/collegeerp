@@ -350,16 +350,16 @@ function MasterDataPage() {
   }
   return (
     <>
-      <PageHeader eyebrow="SYSTEM SETTINGS" title="Master Data" description="Manage reusable dropdown metadata and its values." action={<button className="button primary" onClick={() => startEdit()}>＋ Add Meta Data</button>} />
+      <PageHeader eyebrow="SYSTEM SETTINGS" title="Master Data" description="Manage reusable dropdown values used throughout the application." action={<button className="button primary" onClick={() => startEdit()}>＋ Add Master Data</button>} />
       <ErrorMessage>{issue || error}</ErrorMessage>
       <section className="panel">{loading ? <p className="loading">Loading metadata…</p> : <DataTable columns={[
-        { key: "name", label: "Meta Data" },
+        { key: "name", label: "Master Data" },
         { key: "value_count", label: "Values", render: (row) => <button className="text-button" title="Manage values" aria-label={`Manage ${row.name} values`} onClick={() => setValuesMeta(row)}>◉ {row.value_count}</button> },
       ]} rows={rows} onEdit={startEdit} onDelete={remove} emptyText="No metadata is available." />}</section>
-      {editing !== null && <Modal title={editing.id ? "Edit Meta Data" : "Add Meta Data"} onClose={() => setEditing(null)}>
+      {editing !== null && <Modal title={editing.id ? "Edit Master Data" : "Add Master Data"} onClose={() => setEditing(null)}>
         <form className="modal-form" onSubmit={submit}>
           <ErrorMessage>{issue}</ErrorMessage>
-          <Field label="Meta Data" value={form.name} onChange={(name) => setForm({ name })} required maxLength={120} />
+          <Field label="Master Data" value={form.name} onChange={(name) => setForm({ name })} required maxLength={120} />
           <div className="editor-actions"><button type="button" className="button secondary" onClick={() => setEditing(null)}>Cancel</button><button className="button primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button></div>
         </form>
       </Modal>}
@@ -1693,7 +1693,7 @@ export default function App() {
     <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
       {sidebarOpen && <button className="mobile-backdrop" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
       <aside className={`sidebar ${sidebarOpen ? "open" : ""} ${sidebarCollapsed ? "collapsed" : ""}`}>
-        <div className="sidebar-brand"><div className="brand-mark small">C</div><div><strong>CollegeERP</strong><span>ACADEMIC PORTAL</span></div><button className="sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Close menu">×</button></div>
+        <div className="sidebar-brand"><div className="brand-mark small">C</div><div><strong>CollegeERP</strong><span>ACADEMIC PORTAL</span></div><button className="sidebar-collapse-toggle" onClick={toggleSidebar} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>{sidebarCollapsed ? "›" : "‹"}</button><button className="sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Close menu">×</button></div>
         {!user.is_system_admin && <button title="Overview" className={`nav-home ${!activePage ? "active" : ""}`} onClick={() => navigate("")}><span>⌂</span><span className="nav-label">Overview</span></button>}
         {parentStudents.length > 0 && <button title="Switch Students" className={`nav-link student-switch-link ${activePage === "student-selector" ? "active" : ""}`} onClick={switchStudent}><span className="nav-symbol">⇄</span><span className="nav-label">Switch Students</span></button>}
         <div className="nav-scroll">{parentStudents.length > 0 && !activeStudent ? null : user.is_system_admin
