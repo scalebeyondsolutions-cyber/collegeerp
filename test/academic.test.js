@@ -342,3 +342,47 @@ test("student profile can link an existing parent user without creating another 
   assert.equal(insert.params[columns.indexOf("parent_user_id") + 1], 45);
   assert.equal(insert.params[columns.indexOf("is_parent_portal") + 1], 1);
 });
+
+test("editing a student persists status and treats unchanged rows as successful updates", async () => {
+  const calls = [];
+  const db = authorizedDb(() => []);
+  const connection = {
+    async beginTransaction() {},
+    async commit() {},
+    async rollback() {},
+    release() {},
+    async execute(sql, params = []) {
+      calls.push({ sql, params });
+      if (sql.includes("SELECT s.*") && sql.includes("FROM students s")) {
+        return [[{ id: 7, student_no: "STU-7", first_name: "Alex", last_name: "Student", status: "Active" }]];
+      }
+      if (sql.startsWith("UPDATE students SET")) return [{ affectedRows: 0 }];
+      if (sql === "SELECT id FROM students WHERE id = ? AND college_id = ?") return [[{ id: 7 }]];
+      throw new Error(`Unexpected connection SQL: ${sql}`);
+    },
+  };
+  db.getConnection = async () => connection;
+  const res = response();
+
+  await handleProfileRoutes(
+    db,
+    {
+      ...request({
+        student_no: "STU-7", first_name: "Alex", last_name: "Student", status: "Inactive",
+        is_parent_portal: false, is_student_portal: false, is_hostel: false, is_transport: false,
+      }),
+      method: "PUT",
+      url: "/api/academic/students/7",
+    },
+    res,
+    ["students", "7"],
+    "PUT",
+  );
+
+  const update = calls.find(({ sql }) => sql.startsWith("UPDATE students SET"));
+  const assignments = update.sql.slice("UPDATE students SET ".length).split(" WHERE ")[0].split(", ");
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.ok, true);
+  assert.equal(update.params[assignments.indexOf("status = ?")], "Inactive");
+  assert.ok(calls.some(({ sql }) => sql === "SELECT id FROM students WHERE id = ? AND college_id = ?"));
+});

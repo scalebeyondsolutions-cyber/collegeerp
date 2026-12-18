@@ -726,7 +726,10 @@ function StaffRelatedRecords({ staffId }) {
 function ProfileForm({ kind, initial, onSave, onCancel, busy, error, setError }) {
   const staff = kind === "staff";
   const [form, setForm] = useState(() => ({
-    is_active: true, is_student_portal: false, is_parent_portal: false, ...initial,
+    ...initial,
+    is_active: initial?.is_active ?? (initial?.status !== "Inactive"),
+    is_student_portal: initial?.is_student_portal ?? false,
+    is_parent_portal: initial?.is_parent_portal ?? false,
     link_existing: Boolean(initial?.parent_user_id),
     linked_user_id: initial?.parent_user_id || "",
   }));
@@ -893,7 +896,7 @@ function ProfileForm({ kind, initial, onSave, onCancel, busy, error, setError })
             <Field label={form.id ? "Student Password (leave blank to keep)" : "Student Password"} type="password" value={form.student_password || ""} onChange={(student_password) => update("student_password", student_password)} required={!form.id} minLength={10} />
             <RoleSelect label="Student Role" value={form.student_role_id} onChange={(student_role_id) => update("student_role_id", student_role_id)} />
           </>}
-          <label className="check-row"><input type="checkbox" checked={form.is_active !== false} onChange={(event) => update("is_active", event.target.checked)} /><span>Is Active</span></label>
+          <label className="check-row"><input type="checkbox" checked={form.status !== "Inactive"} onChange={(event) => update("status", event.target.checked ? "Active" : "Inactive")} /><span>Is Active</span></label>
           <label className="check-row"><input type="checkbox" checked={Boolean(form.is_hostel)} onChange={(event) => update("is_hostel", event.target.checked)} /><span>Is Hostel</span></label>
           <label className="check-row"><input type="checkbox" checked={Boolean(form.is_transport)} onChange={(event) => update("is_transport", event.target.checked)} /><span>Is Transport</span></label>
           <ImageField value={form.image_data_url} onChange={(image_data_url) => update("image_data_url", image_data_url)} />
