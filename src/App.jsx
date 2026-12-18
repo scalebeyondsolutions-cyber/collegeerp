@@ -821,7 +821,7 @@ function ProfileForm({ kind, initial, onSave, onCancel, busy, error, setError })
           {metadata("admission_category_id", "Admission Category", "Admission Category")}
           {text("nationality", "Nationality")}
           {text("aadhaar_no", "Aadhaar No")}
-          {metadata("religion_id", "Religion", "Religion Values")}
+          {metadata("religion_id", "Religion", "Religion")}
           {metadata("community_id", "Community", "Community")}
           {text("caste", "Caste")}
           {metadata("student_type_id", "Student Type", "Student Type")}
@@ -853,7 +853,7 @@ function ProfileForm({ kind, initial, onSave, onCancel, busy, error, setError })
           <SelectField label="Degree" value={form.degree_id ?? ""} onChange={(value) => setForm({ ...form, degree_id: value, course_year_id: "", semester_id: "" })} options={degrees.rows.filter((row) => Number(row.course_id) === Number(form.course_id)).map((row) => ({ value: row.id, label: row.name }))} />
           <SelectField label="Year" value={form.course_year_id ?? ""} onChange={(value) => setForm({ ...form, course_year_id: value, semester_id: "" })} options={years.rows.filter((row) => Number(row.degree_id) === Number(form.degree_id)).map((row) => ({ value: row.id, label: row.name }))} />
           <SelectField label="Semester" value={form.semester_id ?? ""} onChange={(value) => update("semester_id", value)} options={semesters.rows.filter((row) => Number(row.year_id) === Number(form.course_year_id)).map((row) => ({ value: row.id, label: row.name }))} />
-          {text("class_name", "Class")}{text("section", "Section")}{text("date_of_enrollment", "Date Of Enrollment", "date")}
+          {text("date_of_enrollment", "Date Of Enrollment", "date")}
           {metadata("admission_status_id", "Admission Status", "Admission Status")}
           {metadata("fee_category_id", "Fee Category", "Fee Category")}
           {text("university_register_no", "University Register No")}{text("college_enrollment_no", "College Enrollment No")}
