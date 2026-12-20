@@ -128,7 +128,9 @@ test("seeded page catalog includes platform, academic, attendance, and portal pa
     "organization", "college", "modules", "roles", "users", "master-data",
     "period-timings", "time-table-entry", "view-time-table", "staff-time-table",
     "student-my-time-table", "staff-my-time-table", "student-my-attendance",
-    "staff-attendance-to-biometric-record", "student-message",
+    "staff-attendance-to-biometric-record", "student-message", "student-my-assignments",
+    "student-my-notes", "student-my-activities", "assign-assignments", "assign-notes",
+    "assign-activities", "assignment", "activity", "notes",
   ]) {
     assert.ok(slugs.includes(slug), `Missing seeded page: ${slug}`);
   }

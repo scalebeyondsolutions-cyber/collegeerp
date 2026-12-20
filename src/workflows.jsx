@@ -51,6 +51,39 @@ function Table({ columns, rows, empty = "No records found." }) {
   return <div className="panel table-wrap"><table><thead><tr>{columns.map((column) => <th key={column.key}>{column.label}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={row.id || `${row.student_id || row.staff_id || "row"}-${row.month || row.date || index}`}>{columns.map((column) => <td key={column.key}>{column.render ? column.render(row) : row[column.key] ?? "—"}</td>)}</tr>)}</tbody></table></div>;
 }
 
+function PageControls({ page, count, onChange }) {
+  const pages = Math.ceil(count / 25);
+  if (pages <= 1) return null;
+  return <div className="workflow-toolbar">
+    <span className="muted">Page {page} of {pages} · {count} records</span>
+    <div className="editor-actions">
+      <button className="button secondary" disabled={page <= 1} onClick={() => onChange(page - 1)}>Previous</button>
+      <button className="button secondary" disabled={page >= pages} onClick={() => onChange(page + 1)}>Next</button>
+    </div>
+  </div>;
+}
+
+function downloadCsv(fileName, rows, columns) {
+  const escape = (value) => {
+    let text = String(value ?? "");
+    if (/^[\t\r=+\-@]/.test(text)) text = `'${text}`;
+    return `"${text.replaceAll('"', '""')}"`;
+  };
+  const content = [
+    columns.map((column) => escape(column.label)).join(","),
+    ...rows.map((row) => columns.map((column) => escape(column.value(row))).join(",")),
+  ].join("\r\n");
+  const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 function Cards({
   rows,
   onSelect,
@@ -547,7 +580,7 @@ export function MyAttendancePage({ staff = false }) {
 export function GradingSystemsPage() {
   const [selected, setSelected] = useState(null);
   const [systemForm, setSystemForm] = useState({ name: "" });
-  const [gradeForm, setGradeForm] = useState({ name: "", from_mark: "", to_mark: "", result: "Pass" });
+  const [gradeForm, setGradeForm] = useState({ name: "", from_mark: "", to_mark: "", grade_point: "", description: "", result: "Pass" });
   const [editing, setEditing] = useState(null);
   const [editingSystemId, setEditingSystemId] = useState(null);
   const [error, setError] = useState("");
@@ -571,24 +604,27 @@ export function GradingSystemsPage() {
         ? `exams/grading-systems/${selected.id}/grades/${gradeForm.id}`
         : `exams/grading-systems/${selected.id}/grades`,
       editing === "grade" && gradeForm.id ? "PUT" : "POST", gradeForm);
-      setGradeForm({ name: "", from_mark: "", to_mark: "", result: "Pass" });
+      setGradeForm({ name: "", from_mark: "", to_mark: "", grade_point: "", description: "", result: "Pass" });
       setEditing(null);
       await grades.reload();
     } catch (issue) { setError(issue.message); }
   }
   if (selected) return <>
-    <Header eyebrow="EXAMS" title={`${selected.name} · Grades`} description="Manage grade bands and pass/fail results." action={<button className="button secondary" onClick={() => setSelected(null)}>Back to grading systems</button>} />
+    <Header eyebrow="EXAMS" title={`${selected.name} · Grades`} description="Configure non-overlapping grade ranges, grade points, and descriptions." action={<button className="button secondary" onClick={() => setSelected(null)}>Back to grading systems</button>} />
     <ErrorText>{error || grades.error}</ErrorText>
     {editing === "grade" && <form className="editor workflow-form" onSubmit={saveGrade}><div className="workflow-fields">
       <Input label="Grade Name" value={gradeForm.name} onChange={(value) => setGradeForm({ ...gradeForm, name: value })} required />
       <Input label="From Mark" type="number" min="0" max="100" step="0.01" value={gradeForm.from_mark} onChange={(value) => setGradeForm({ ...gradeForm, from_mark: value })} required />
       <Input label="To Mark" type="number" min="0" max="100" step="0.01" value={gradeForm.to_mark} onChange={(value) => setGradeForm({ ...gradeForm, to_mark: value })} required />
+      <Input label="Grade Point (0–10)" type="number" min="0" max="10" step="0.01" value={gradeForm.grade_point} onChange={(value) => setGradeForm({ ...gradeForm, grade_point: value })} required />
+      <Input label="Description" value={gradeForm.description} onChange={(value) => setGradeForm({ ...gradeForm, description: value })} />
       <Select label="Status" value={gradeForm.result} onChange={(value) => setGradeForm({ ...gradeForm, result: value })} options={["Pass", "Fail"].map((value) => ({ value, label: value }))} />
     </div><div className="editor-actions"><button className="button primary">Save Grade</button><button type="button" className="button secondary" onClick={() => setEditing(null)}>Cancel</button></div></form>}
-    <div className="workflow-toolbar"><button className="button primary" onClick={() => { setGradeForm({ name: "", from_mark: "", to_mark: "", result: "Pass" }); setEditing("grade"); }}>＋ Add Grade</button></div>
+    <div className="workflow-toolbar"><button className="button primary" onClick={() => { setGradeForm({ name: "", from_mark: "", to_mark: "", grade_point: "", description: "", result: "Pass" }); setEditing("grade"); }}>＋ Add Grade</button></div>
     <Table rows={grades.rows} columns={[
       { key: "name", label: "Grade Name" }, { key: "from_mark", label: "From Mark" },
-      { key: "to_mark", label: "To Mark" }, { key: "result", label: "Status" },
+      { key: "to_mark", label: "To Mark" }, { key: "grade_point", label: "Grade Point" },
+      { key: "description", label: "Description" }, { key: "result", label: "Status" },
       { key: "edit", label: "Edit", render: (row) => <button className="text-button" onClick={() => { setGradeForm({ ...row }); setEditing("grade"); }}>Edit</button> },
     ]} />
   </>;
@@ -606,10 +642,19 @@ export function GradingSystemsPage() {
 }
 
 function ExamSchedulePage({ exam, onBack }) {
-  const [form, setForm] = useState({ subject_id: "", exam_date: "", session: "", from_time: "", to_time: "", is_grade: false, is_mark: true, grading_system_id: "", total_marks: "", pass_mark: "", sections: [] });
+  const emptyForm = { subject_id: "", exam_date: "", session: "", from_time: "", to_time: "", is_grade: false, is_mark: true, grading_system_id: "", total_marks: "", pass_mark: "", sections: [] };
+  const [form, setForm] = useState(emptyForm);
+  const [editingScheduleId, setEditingScheduleId] = useState(null);
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [academicYearFilter, setAcademicYearFilter] = useState("");
+  const [startDateFilter, setStartDateFilter] = useState("");
+  const [endDateFilter, setEndDateFilter] = useState("");
+  const [page, setPage] = useState(1);
   const [published, setPublished] = useState(Boolean(exam.is_published));
   const data = useData(`exams/${exam.id}/schedules`, "schedules", Boolean(exam));
+  const filteredSchedules = data.rows.filter((row) => [row.subject_name, row.session, row.exam_date]
+    .some((value) => String(value || "").toLowerCase().includes(search.toLowerCase())));
   function toggleSection(section) {
     setForm((current) => ({ ...current, sections: current.sections.includes(section) ? current.sections.filter((value) => value !== section) : [...current.sections, section] }));
   }
@@ -617,8 +662,30 @@ function ExamSchedulePage({ exam, onBack }) {
     event.preventDefault();
     setError("");
     try {
-      await send(`exams/${exam.id}/schedules`, "POST", { ...form, subject_id: Number(form.subject_id), grading_system_id: form.grading_system_id ? Number(form.grading_system_id) : null, is_grade: Boolean(form.is_grade), is_mark: Boolean(form.is_mark) });
-      setForm({ subject_id: "", exam_date: "", session: "", from_time: "", to_time: "", is_grade: false, is_mark: true, grading_system_id: "", total_marks: "", pass_mark: "", sections: [] });
+      await send(`exams/${exam.id}/schedules${editingScheduleId ? `/${editingScheduleId}` : ""}`, editingScheduleId ? "PUT" : "POST", {
+        ...form, subject_id: Number(form.subject_id),
+        grading_system_id: form.grading_system_id ? Number(form.grading_system_id) : null,
+        is_grade: Boolean(form.is_grade), is_mark: Boolean(form.is_mark),
+      });
+      setForm(emptyForm);
+      setEditingScheduleId(null);
+      await data.reload();
+    } catch (issue) { setError(issue.message); }
+  }
+  function editSchedule(row) {
+    setEditingScheduleId(row.id);
+    setForm({
+      subject_id: String(row.subject_id), exam_date: String(row.exam_date).slice(0, 10), session: row.session,
+      from_time: row.from_time, to_time: row.to_time, is_grade: Boolean(row.is_grade), is_mark: Boolean(row.is_mark),
+      grading_system_id: row.grading_system_id ? String(row.grading_system_id) : "",
+      total_marks: row.total_marks ?? "", pass_mark: row.pass_mark ?? "", sections: row.sections,
+    });
+  }
+  async function deleteSchedule(row) {
+    setError("");
+    try {
+      await send(`exams/${exam.id}/schedules/${row.id}`, "DELETE");
+      if (editingScheduleId === row.id) { setEditingScheduleId(null); setForm(emptyForm); }
       await data.reload();
     } catch (issue) { setError(issue.message); }
   }
@@ -628,11 +695,11 @@ function ExamSchedulePage({ exam, onBack }) {
     catch (issue) { setError(issue.message); }
   }
   return <>
-    <Header eyebrow="EXAMS" title={`${exam.name} · Schedule`} description={`${exam.class_name} · ${exam.sections.join(", ")}`} action={<button className="button secondary" onClick={onBack}>Back to exams</button>} />
+    <Header eyebrow="EXAMS" title={`${exam.name} · Schedule`} description={`${exam.course_name} · ${exam.degree_name} · ${exam.year_name} · ${exam.semester_name} · Class ${exam.class_name} · ${exam.sections.join(", ")}`} action={<button className="button secondary" onClick={onBack}>Back to exams</button>} />
     <ErrorText>{error || data.error}</ErrorText>
-    <form className="editor workflow-form" onSubmit={submit}><fieldset className="workflow-fields" disabled={published}>
+    {!published && <form className="editor workflow-form" onSubmit={submit}><fieldset className="workflow-fields">
       <Select label="Subject" value={form.subject_id} onChange={(value) => setForm({ ...form, subject_id: value })} required options={(data.extra.subjects || []).map((row) => ({ value: row.id, label: `${row.code} · ${row.name}` }))} />
-      <Input label="Date" type="date" value={form.exam_date} onChange={(value) => setForm({ ...form, exam_date: value })} required />
+      <Input label="Date" type="date" min={exam.start_date ? String(exam.start_date).slice(0, 10) : undefined} max={exam.end_date ? String(exam.end_date).slice(0, 10) : undefined} value={form.exam_date} onChange={(value) => setForm({ ...form, exam_date: value })} required />
       <Input label="Session" value={form.session} onChange={(value) => setForm({ ...form, session: value })} required />
       <Input label="Timing From" type="time" value={form.from_time} onChange={(value) => setForm({ ...form, from_time: value })} required />
       <Input label="Timing To" type="time" value={form.to_time} onChange={(value) => setForm({ ...form, to_time: value })} required />
@@ -642,13 +709,16 @@ function ExamSchedulePage({ exam, onBack }) {
       {form.is_grade
         ? <Select label="Grading System" value={form.grading_system_id} onChange={(value) => setForm({ ...form, grading_system_id: value })} required options={(data.extra.grading_systems || []).map((row) => ({ value: row.id, label: row.name }))} />
         : <><Input label="Total Marks" type="number" min="1" step="0.01" value={form.total_marks} onChange={(value) => setForm({ ...form, total_marks: value })} required /><Input label="Pass Mark" type="number" min="0" step="0.01" value={form.pass_mark} onChange={(value) => setForm({ ...form, pass_mark: value })} required /></>}
-    </fieldset><div className="editor-actions"><button className="button primary" disabled={published}>Save Schedule</button></div></form>
-    <Table rows={data.rows} columns={[
+    </fieldset><div className="editor-actions"><button className="button primary">{editingScheduleId ? "Save Schedule Changes" : "Add Schedule"}</button>{editingScheduleId && <button type="button" className="button secondary" onClick={() => { setEditingScheduleId(null); setForm(emptyForm); }}>Cancel</button>}</div></form>}
+    <div className="workflow-filter"><Input label="Search Schedules" value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Subject, date, or session" /></div>
+    <Table rows={filteredSchedules.slice((page - 1) * 25, page * 25)} columns={[
       { key: "subject_name", label: "Subject" }, { key: "sections", label: "Sections", render: (row) => row.sections.join(", ") },
       { key: "exam_date", label: "Date" }, { key: "session", label: "Session" },
       { key: "from_time", label: "From" }, { key: "to_time", label: "To" },
       { key: "grading_system", label: "Grading System" }, { key: "total_marks", label: "Total Marks" },
+      ...(!published ? [{ key: "manage", label: "Manage", render: (row) => <><button className="text-button" onClick={() => editSchedule(row)}>Edit</button><button className="text-button" onClick={() => deleteSchedule(row)}>Delete</button></> }] : []),
     ]} />
+    <PageControls page={page} count={filteredSchedules.length} onChange={setPage} />
     <div className="attendance-submit"><button className="button primary" disabled={published} onClick={publish}>{published ? "Exam Published" : "Publish Exam"}</button></div>
   </>;
 }
@@ -657,27 +727,48 @@ export function ExamsPage() {
   const [selectedExam, setSelectedExam] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [editingExamId, setEditingExamId] = useState(null);
-  const [form, setForm] = useState({ name: "", group: "", sections: [] });
+  const [form, setForm] = useState({ name: "", exam_type: "End-Semester", start_date: "", end_date: "", academic_year_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "", class_name: "", sections: [] });
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const groups = useData("exams/groups", "groups");
   const exams = useData("exams", "exams");
-  const selectedGroup = groups.rows.find((row) => row.id && String(row.id) === form.group) || groups.rows.find((row) => `${row.academic_year_id}-${row.semester_id}-${row.class_name}` === form.group);
-  function setGroup(value) {
-    setForm({ ...form, group: value, sections: [] });
-  }
+  const academicYears = [...new Map(groups.rows.map((row) => [String(row.academic_year_id), { value: String(row.academic_year_id), label: row.academic_year }])).values()];
+  const courses = [...new Map(groups.rows.filter((row) => !form.academic_year_id || String(row.academic_year_id) === form.academic_year_id).map((row) => [String(row.course_id), { value: String(row.course_id), label: row.course_name }])).values()];
+  const degrees = [...new Map(groups.rows.filter((row) => (!form.academic_year_id || String(row.academic_year_id) === form.academic_year_id) && (!form.course_id || String(row.course_id) === form.course_id)).map((row) => [String(row.degree_id), { value: String(row.degree_id), label: row.degree_name }])).values()];
+  const years = [...new Map(groups.rows.filter((row) => (!form.academic_year_id || String(row.academic_year_id) === form.academic_year_id) && (!form.course_id || String(row.course_id) === form.course_id) && (!form.degree_id || String(row.degree_id) === form.degree_id)).map((row) => [String(row.year_id), { value: String(row.year_id), label: row.year_name }])).values()];
+  const semesters = [...new Map(groups.rows.filter((row) => (!form.academic_year_id || String(row.academic_year_id) === form.academic_year_id) && (!form.course_id || String(row.course_id) === form.course_id) && (!form.degree_id || String(row.degree_id) === form.degree_id) && (!form.year_id || String(row.year_id) === form.year_id)).map((row) => [String(row.semester_id), { value: String(row.semester_id), label: row.semester_name }])).values()];
+  const classRows = groups.rows.filter((row) => (!form.academic_year_id || String(row.academic_year_id) === form.academic_year_id)
+    && (!form.course_id || String(row.course_id) === form.course_id) && (!form.degree_id || String(row.degree_id) === form.degree_id)
+    && (!form.year_id || String(row.year_id) === form.year_id) && (!form.semester_id || String(row.semester_id) === form.semester_id));
+  const classes = [...new Map(classRows.map((row) => [row.class_name, { value: row.class_name, label: row.class_name }])).values()];
+  const selectedGroup = classRows.find((row) => row.class_name === form.class_name);
+  const updateHierarchy = (key, value) => {
+    const reset = {
+      academic_year_id: ["course_id", "degree_id", "year_id", "semester_id", "class_name"],
+      course_id: ["degree_id", "year_id", "semester_id", "class_name"],
+      degree_id: ["year_id", "semester_id", "class_name"],
+      year_id: ["semester_id", "class_name"],
+      semester_id: ["class_name"],
+      class_name: [],
+    }[key] || [];
+    setForm((current) => ({ ...current, [key]: value, sections: [], ...Object.fromEntries(reset.map((field) => [field, ""])) }));
+  };
   function toggleSection(section) {
     setForm((current) => ({ ...current, sections: current.sections.includes(section) ? current.sections.filter((value) => value !== section) : [...current.sections, section] }));
   }
   async function submit(event) {
     event.preventDefault();
     if (!selectedGroup) { setError("Choose a class."); return; }
+    setError("");
     try {
       await send(editingExamId ? `exams/${editingExamId}` : "exams", editingExamId ? "PUT" : "POST", {
-        name: form.name, academic_year_id: Number(selectedGroup.academic_year_id), course_id: Number(selectedGroup.course_id),
+        name: form.name, exam_type: form.exam_type, start_date: form.start_date, end_date: form.end_date,
+        academic_year_id: Number(selectedGroup.academic_year_id), course_id: Number(selectedGroup.course_id),
         degree_id: Number(selectedGroup.degree_id), year_id: Number(selectedGroup.year_id), semester_id: Number(selectedGroup.semester_id),
         class_name: selectedGroup.class_name, sections: form.sections,
       });
-      setForm({ name: "", group: "", sections: [] });
+      setForm({ name: "", exam_type: "End-Semester", start_date: "", end_date: "", academic_year_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "", class_name: "", sections: [] });
       setShowForm(false);
       setEditingExamId(null);
       await exams.reload();
@@ -687,35 +778,67 @@ export function ExamsPage() {
     try { await send(`exams/${id}/publish`, "POST", {}); await exams.reload(); }
     catch (issue) { setError(issue.message); }
   }
+  async function deleteExam(row) {
+    setError("");
+    try { await send(`exams/${row.id}`, "DELETE"); await exams.reload(); }
+    catch (issue) { setError(issue.message); }
+  }
+  const filteredExams = exams.rows.filter((row) => (!academicYearFilter || String(row.academic_year_id) === academicYearFilter)
+    && (!startDateFilter || String(row.start_date).slice(0, 10) >= startDateFilter)
+    && (!endDateFilter || String(row.end_date).slice(0, 10) <= endDateFilter)
+    && [row.name, row.exam_type, row.course_name, row.degree_name, row.year_name, row.semester_name, row.class_name]
+      .some((value) => String(value || "").toLowerCase().includes(search.toLowerCase())));
+  const pageRows = filteredExams.slice((page - 1) * 25, page * 25);
   if (selectedExam) return <ExamSchedulePage exam={selectedExam} onBack={() => setSelectedExam(null)} />;
   return <>
     <Header eyebrow="EXAMS" title="Exams" description="Create exams, add their schedules, and publish the student timetable." action={<button className="button primary" onClick={() => {
       setEditingExamId(null);
-      setForm({ name: "", group: "", sections: [] });
+      setForm({ name: "", exam_type: "End-Semester", start_date: "", end_date: "", academic_year_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "", class_name: "", sections: [] });
       setShowForm(!showForm);
     }}>＋ Add Exam</button>} />
     <ErrorText>{error || exams.error || groups.error}</ErrorText>
     {showForm && <form className="editor workflow-form" onSubmit={submit}><div className="workflow-fields">
       <Input label="Exam Name" value={form.name} onChange={(value) => setForm({ ...form, name: value })} required />
-      <Select label="Class" value={form.group} onChange={setGroup} required options={groups.rows.map((row) => ({ value: `${row.academic_year_id}-${row.semester_id}-${row.class_name}`, label: `${row.label} · Class ${row.class_name} · ${row.academic_year}` }))} />
+      <Input label="Exam Type" value={form.exam_type} onChange={(value) => setForm({ ...form, exam_type: value })} required />
+      <Input label="Exam Start Date" type="date" value={form.start_date} onChange={(value) => setForm({ ...form, start_date: value })} required />
+      <Input label="Exam End Date" type="date" min={form.start_date || undefined} value={form.end_date} onChange={(value) => setForm({ ...form, end_date: value })} required />
+      <Select label="Academic Year" value={form.academic_year_id} onChange={(value) => updateHierarchy("academic_year_id", value)} required options={academicYears} />
+      <Select label="Course" value={form.course_id} onChange={(value) => updateHierarchy("course_id", value)} required options={courses} />
+      <Select label="Degree" value={form.degree_id} onChange={(value) => updateHierarchy("degree_id", value)} required options={degrees} />
+      <Select label="Year" value={form.year_id} onChange={(value) => updateHierarchy("year_id", value)} required options={years} />
+      <Select label="Semester" value={form.semester_id} onChange={(value) => updateHierarchy("semester_id", value)} required options={semesters} />
+      <Select label="Class" value={form.class_name} onChange={(value) => updateHierarchy("class_name", value)} required options={classes} />
       {selectedGroup && <div className="workflow-checks"><span>Sections</span>{selectedGroup.sections.map((section) => <label className="check-row" key={section}><input type="checkbox" checked={form.sections.includes(section)} onChange={() => toggleSection(section)} /><span>{section}</span></label>)}</div>}
-    </div><div className="editor-actions"><button className="button primary">{editingExamId ? "Save Changes" : "Save Exam"}</button><button type="button" className="button secondary" onClick={() => { setShowForm(false); setEditingExamId(null); }}>Cancel</button></div></form>}
-    <Table rows={exams.rows} columns={[
-      { key: "name", label: "Exam Name" }, { key: "course_name", label: "Course" }, { key: "degree_name", label: "Degree" },
+    </div><div className="editor-actions"><button className="button primary">{editingExamId ? "Save Changes" : "Save Draft"}</button><button type="button" className="button secondary" onClick={() => { setShowForm(false); setEditingExamId(null); }}>Cancel</button></div></form>}
+    <div className="workflow-filter">
+      <Input label="Search Exams" value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Search title, type, or class" />
+      <Select label="Academic Year" value={academicYearFilter} onChange={(value) => { setAcademicYearFilter(value); setPage(1); }} options={academicYears} placeholder="All academic years" />
+      <Input label="Start Date" type="date" value={startDateFilter} onChange={(value) => { setStartDateFilter(value); setPage(1); }} />
+      <Input label="End Date" type="date" min={startDateFilter || undefined} value={endDateFilter} onChange={(value) => { setEndDateFilter(value); setPage(1); }} />
+    </div>
+    <Table rows={pageRows} columns={[
+      { key: "name", label: "Exam Name" }, { key: "exam_type", label: "Type" },
+      { key: "course_name", label: "Course" }, { key: "degree_name", label: "Degree" },
       { key: "year_name", label: "Year" }, { key: "semester_name", label: "Semester" }, { key: "class_name", label: "Class" },
+      { key: "start_date", label: "Start Date" }, { key: "end_date", label: "End Date" },
+      { key: "status", label: "Status", render: (row) => row.is_published ? "Published" : "Draft" },
       { key: "sections", label: "Sections", render: (row) => row.sections.join(", ") },
       { key: "schedule", label: "Exam Schedule", render: (row) => <button className="text-button" onClick={() => setSelectedExam(row)}>Schedule</button> },
       { key: "edit", label: "Edit", render: (row) => <button className="text-button" disabled={row.is_published || row.schedule_count > 0} onClick={() => {
         setEditingExamId(row.id);
         setForm({
-          name: row.name,
-          group: `${row.academic_year_id}-${row.semester_id}-${row.class_name}`,
+          name: row.name, exam_type: row.exam_type, start_date: row.start_date ? String(row.start_date).slice(0, 10) : "",
+          end_date: row.end_date ? String(row.end_date).slice(0, 10) : "", academic_year_id: String(row.academic_year_id),
+          course_id: String(row.course_id), degree_id: String(row.degree_id), year_id: String(row.year_id),
+          semester_id: String(row.semester_id), class_name: row.class_name,
           sections: row.sections,
         });
         setShowForm(true);
       }}>Edit</button> },
       { key: "publish", label: "Publish", render: (row) => <button className="text-button" disabled={row.is_published} onClick={() => publish(row.id)}>{row.is_published ? "Published" : "Publish"}</button> },
+      { key: "delete", label: "Delete", render: (row) => <button className="text-button" disabled={row.is_published} onClick={() => deleteExam(row)}>Delete</button> },
     ]} />
+    <PageControls page={page} count={filteredExams.length} onChange={setPage} />
   </>;
 }
 
@@ -725,32 +848,57 @@ function MarksEntry({ exam, section, schedule, onBack }) {
   const [marks, setMarks] = useState({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   useEffect(() => {
     setMarks(Object.fromEntries(data.rows.map((row) => [row.id, { score: row.score ?? "", grade_id: row.grade_id ?? "", remarks: row.remarks || "" }])));
   }, [data.rows]);
   function update(studentId, key, value) {
     setMarks((current) => ({ ...current, [studentId]: { ...current[studentId], [key]: value } }));
   }
-  async function save() {
+  async function save(action) {
     setBusy(true);
     setError("");
     try {
-      await send(path, "POST", { marks: data.rows.map((row) => ({ student_id: row.id, ...(marks[row.id] || {}) })) });
-      setError("Marks saved.");
+      const result = await send(path, "POST", {
+        action,
+        marks: data.rows.map((row) => ({ student_id: row.id, ...(marks[row.id] || {}) })),
+      });
+      setError(result.submitted ? "Marks submitted for review." : "Draft marks saved.");
       await data.reload();
     } catch (issue) { setError(issue.message); }
     finally { setBusy(false); }
   }
+  const locked = Boolean(data.extra.schedule?.marks_submitted || data.extra.schedule?.marks_published);
+  const csvColumns = [
+    { label: "Register Number", value: (row) => row.registration_no || row.university_register_no || row.student_no },
+    { label: "Roll Number", value: (row) => row.roll_no },
+    { label: "Student Name", value: (row) => row.name },
+    { label: schedule.is_grade ? "Grade" : "Obtained Marks", value: (row) => schedule.is_grade
+      ? data.extra.grades?.find((grade) => String(grade.id) === String(marks[row.id]?.grade_id))?.name || ""
+      : marks[row.id]?.score },
+    { label: "Remarks", value: (row) => marks[row.id]?.remarks },
+  ];
+  const visibleRows = data.rows.filter((row) => [
+    row.registration_no, row.university_register_no, row.student_no, row.roll_no, row.name,
+  ].some((value) => String(value || "").toLowerCase().includes(search.toLowerCase())));
+  const pageRows = visibleRows.slice((page - 1) * 25, page * 25);
   return <>
-    <Header eyebrow="MARK SHEET" title={`${exam.name} · ${schedule.subject_name}`} description={`${exam.class_name} · Section ${section}`} action={<button className="button secondary" onClick={onBack}>Back</button>} />
+    <Header eyebrow="MARK ENTRY" title={`${exam.name} · ${schedule.subject_name}`} description={`${exam.class_name} · Section ${section} · ${schedule.is_grade ? "Grade-based" : `Maximum ${schedule.total_marks} · Pass ${schedule.pass_mark}`}`} action={<div className="editor-actions"><button className="button secondary" onClick={() => downloadCsv(`${schedule.subject_name}-marks.csv`, data.rows, csvColumns)}>Export CSV</button><button className="button secondary" onClick={onBack}>Back</button></div>} />
     <ErrorText>{error || data.error}</ErrorText>
-    <div className="panel table-wrap"><table><thead><tr><th>Student ID</th><th>Name</th><th>{schedule.is_grade ? "Grade" : "Marks"}</th><th>Remarks</th></tr></thead><tbody>{data.rows.map((row) => <tr key={row.id}>
-      <td>{row.student_no}</td><td>{row.name}</td><td>{schedule.is_grade
-        ? <div className="grade-toggle">{(data.extra.grades || []).map((grade) => <button type="button" key={grade.id} className={String(marks[row.id]?.grade_id) === String(grade.id) ? "selected" : ""} onClick={() => update(row.id, "grade_id", grade.id)}>{grade.name}<small>{grade.result}</small></button>)}</div>
-        : <input type="number" min="0" max={schedule.total_marks} step="0.01" value={marks[row.id]?.score ?? ""} onChange={(event) => update(row.id, "score", event.target.value)} />}</td>
-      <td><input value={marks[row.id]?.remarks || ""} onChange={(event) => update(row.id, "remarks", event.target.value)} /></td>
+    {locked && <div className="alert" role="status">{data.extra.schedule?.marks_published ? "Marks have been published." : "Marks submitted and locked for review."}</div>}
+    <div className="workflow-filter"><Input label="Search Students" value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Register number, roll number, or name" /></div>
+    <div className="panel table-wrap"><table><thead><tr><th>Register Number</th><th>Roll Number</th><th>Student Name</th><th>{schedule.is_grade ? "Grade" : "Obtained Marks"}</th><th>Remarks</th></tr></thead><tbody>{pageRows.map((row) => <tr key={row.id}>
+      <td>{row.registration_no || row.university_register_no || row.student_no}</td><td>{row.roll_no || "—"}</td><td>{row.name}</td><td>{schedule.is_grade
+        ? <div className="grade-toggle">{(data.extra.grades || []).map((grade) => <button type="button" disabled={locked} key={grade.id} className={String(marks[row.id]?.grade_id) === String(grade.id) ? "selected" : ""} onClick={() => update(row.id, "grade_id", grade.id)}>{grade.name}<small>{grade.result} · {grade.grade_point}{grade.description ? ` · ${grade.description}` : ""}</small></button>)}</div>
+        : <input type="number" min="0" max={schedule.total_marks} step="0.01" disabled={locked} value={marks[row.id]?.score ?? ""} onChange={(event) => update(row.id, "score", event.target.value)} />}</td>
+      <td><input disabled={locked} value={marks[row.id]?.remarks || ""} onChange={(event) => update(row.id, "remarks", event.target.value)} /></td>
     </tr>)}</tbody></table></div>
-    <div className="attendance-submit"><button className="button primary" disabled={busy || !data.rows.length} onClick={save}>{busy ? "Saving…" : "Save Marks"}</button></div>
+    <PageControls page={page} count={visibleRows.length} onChange={setPage} />
+    {!locked && <div className="attendance-submit">
+      <button className="button secondary" disabled={busy || !data.rows.length} onClick={() => save("draft")}>{busy ? "Saving…" : "Save Draft"}</button>
+      <button className="button primary" disabled={busy || !data.rows.length} onClick={() => save("submit")}>{busy ? "Submitting…" : "Submit Marks"}</button>
+    </div>}
   </>;
 }
 
@@ -758,44 +906,140 @@ export function MarkSheetsPage() {
   const [active, setActive] = useState(null);
   const [schedule, setSchedule] = useState(null);
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [detailSearch, setDetailSearch] = useState("");
+  const [detailPage, setDetailPage] = useState(1);
   const data = useData("exams/mark-sheets", "mark_sheets");
   const schedules = useData(`exams/${active?.exam_id || 0}/schedules`, "schedules", Boolean(active));
+  const detail = useData(
+    `exams/${active?.exam_id || 0}/mark-sheet?section=${encodeURIComponent(active?.section || "")}`,
+    "mark_sheet",
+    Boolean(active),
+  );
   async function publish(row) {
     setError("");
     try { await send(`exams/${row.exam_id}/marks/publish`, "POST", { section: row.section }); await data.reload(); }
     catch (issue) { setError(issue.message); }
   }
   if (schedule && active) return <MarksEntry exam={{ id: active.exam_id, name: active.exam_name, class_name: active.class_name }} section={active.section} schedule={schedule} onBack={() => setSchedule(null)} />;
-  if (active) return <>
-    <Header eyebrow="MARK SHEET" title={`${active.exam_name} · ${active.section}`} description={`${active.course_name} · ${active.degree_name} · ${active.year_name} · ${active.semester_name}`} action={<button className="button secondary" onClick={() => setActive(null)}>Back to exams</button>} />
-    <ErrorText>{schedules.error}</ErrorText>
+  if (active) {
+    const detailColumns = [
+      { label: "Register Number", value: (row) => row.registration_no || row.university_register_no || row.student_no },
+      { label: "Roll Number", value: (row) => row.roll_no },
+      { label: "Student Name", value: (row) => row.name },
+      { label: "Subject", value: (row) => row.subject_name },
+      { label: "Obtained", value: (row) => row.obtained_marks },
+      { label: "Maximum", value: (row) => row.total_marks },
+      { label: "Grade Point", value: (row) => row.grade_point },
+      { label: "Subject Result", value: (row) => row.result },
+      { label: "Student Total", value: (row) => row.total },
+      { label: "Student Maximum", value: (row) => row.max },
+      { label: "Percentage", value: (row) => row.percentage },
+      { label: "Overall Grade", value: (row) => row.overall_grade },
+      { label: "Overall Grade Point", value: (row) => row.overall_grade_point },
+      { label: "Overall Result", value: (row) => row.overall_result },
+      { label: "Submission", value: (row) => row.marks_submitted ? "Submitted" : "Draft" },
+    ];
+    const filteredDetail = detail.rows.filter((row) => [
+      row.registration_no, row.university_register_no, row.student_no, row.roll_no, row.name, row.subject_name,
+    ].some((value) => String(value || "").toLowerCase().includes(detailSearch.toLowerCase())));
+    return <>
+    <Header eyebrow="MARK SHEET" title={`${active.exam_name} · ${active.section}`} description={`${active.course_name} · ${active.degree_name} · ${active.year_name} · ${active.semester_name}`} action={<div className="editor-actions"><button className="button secondary" disabled={!detail.rows.length} onClick={() => downloadCsv(`${active.exam_name}-${active.section}-marksheet.csv`, detail.rows, detailColumns)}>Download Mark Sheet</button><button className="button secondary" onClick={() => setActive(null)}>Back to exams</button></div>} />
+    <ErrorText>{detail.error || schedules.error}</ErrorText>
+    <div className="workflow-filter"><Input label="Search Students or Subjects" value={detailSearch} onChange={(value) => { setDetailSearch(value); setDetailPage(1); }} placeholder="Register number, student, or subject" /></div>
+    <Table rows={filteredDetail.slice((detailPage - 1) * 25, detailPage * 25)} columns={[
+      { key: "registration_no", label: "Register Number", render: (row) => row.registration_no || row.university_register_no || row.student_no },
+      { key: "roll_no", label: "Roll Number" }, { key: "name", label: "Student Name" },
+      { key: "subject_name", label: "Subject" }, { key: "obtained_marks", label: "Obtained" },
+      { key: "total_marks", label: "Maximum" }, { key: "grade_name", label: "Grade" },
+      { key: "grade_point", label: "Grade Point" }, { key: "result", label: "Subject Result" },
+      { key: "total", label: "Student Total" }, { key: "max", label: "Student Maximum" },
+      { key: "percentage", label: "Percentage", render: (row) => row.percentage === null ? "—" : `${Number(row.percentage).toFixed(2)}%` },
+      { key: "overall_grade", label: "Overall Grade" }, { key: "overall_grade_point", label: "Overall Grade Point" },
+      { key: "overall_result", label: "Overall Result" },
+      { key: "marks_submitted", label: "Submission", render: (row) => row.marks_submitted ? "Submitted" : "Draft" },
+    ]} />
+    <PageControls page={detailPage} count={filteredDetail.length} onChange={setDetailPage} />
+    <h2 className="section-title">Subject Schedules</h2>
     <Table rows={schedules.rows.filter((row) => row.sections.includes(active.section))} columns={[
       { key: "subject_name", label: "Subject" }, { key: "exam_date", label: "Date" },
       { key: "session", label: "Session" }, { key: "from_time", label: "From" },
       { key: "to_time", label: "To" }, { key: "entry", label: "Add Marks", render: (row) => <button className="text-button" onClick={() => setSchedule(row)}>Add Marks</button> },
-    ]} />;
+    ]} />
   </>;
+  }
   return <>
-    <Header eyebrow="EXAMS" title="Mark Sheet" description="Open an exam section to enter marks and publish results." />
+    <Header eyebrow="EXAMS" title="Mark Sheet" description="Review submitted marks and publish results separately from exam timetables." />
     <ErrorText>{error || data.error}</ErrorText>
-    <div className="workflow-card-grid">{data.rows.map((row) => <article className="workflow-card mark-sheet-card" key={`${row.exam_id}-${row.section}`}>
+    <div className="workflow-filter"><Input label="Search Mark Sheets" value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Search exam, subject class, or section" /></div>
+    <div className="workflow-card-grid">{data.rows.filter((row) => [
+      row.exam_name, row.exam_type, row.course_name, row.degree_name, row.year_name, row.semester_name, row.class_name, row.section,
+    ].some((value) => String(value || "").toLowerCase().includes(search.toLowerCase())))
+      .slice((page - 1) * 25, page * 25).map((row) => <article className="workflow-card mark-sheet-card" key={`${row.exam_id}-${row.section}`}>
       <strong>{row.exam_name}</strong><span>{row.course_name} · {row.degree_name} · {row.year_name} · {row.semester_name}</span>
-      <small>Class {row.class_name} · Section {row.section} · {row.schedule_count} subjects</small>
-      <div className="workflow-card-actions"><button className="button secondary" onClick={() => setActive(row)}>Add Marks</button><button className="button primary" disabled={row.marks_published} onClick={() => publish(row)}>{row.marks_published ? "Published" : "Publish Marks"}</button></div>
+      <small>Class {row.class_name} · Section {row.section} · {row.submitted_count}/{row.schedule_count} subjects submitted</small>
+      <div className="workflow-card-actions"><button className="button secondary" onClick={() => setActive(row)}>Review Marks</button><button className="button primary" disabled={!row.can_publish || row.marks_published || row.submitted_count !== row.schedule_count} onClick={() => publish(row)}>{row.marks_published ? "Published" : row.can_publish ? "Publish Marks" : "Admin Publishes"}</button></div>
     </article>)}</div>
+    <PageControls page={page} count={data.rows.filter((row) => [row.exam_name, row.exam_type, row.course_name, row.degree_name, row.year_name, row.semester_name, row.class_name, row.section]
+      .some((value) => String(value || "").toLowerCase().includes(search.toLowerCase()))).length} onChange={setPage} />
   </>;
 }
 
 export function StudentExamsPage() {
   const data = useData("exams/my-exams", "exams");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const filtered = data.rows.filter((row) => (!startDate || String(row.exam_date).slice(0, 10) >= startDate)
+    && (!endDate || String(row.exam_date).slice(0, 10) <= endDate)
+    && [row.exam_name, row.exam_type, row.subject_name].some((value) => String(value || "").toLowerCase().includes(search.toLowerCase())));
   return <>
-    <Header eyebrow="STUDENT PORTAL" title="My Exams" description="Published examination schedule for the selected student." />
+    <Header eyebrow="STUDENT PORTAL" title="My Exam" description="Published exam timetable for your course, degree, year, semester, and subjects." />
+    <div className="workflow-filter">
+      <Input label="Start Date" type="date" value={startDate} onChange={(value) => { setStartDate(value); setPage(1); }} />
+      <Input label="End Date" type="date" min={startDate || undefined} value={endDate} onChange={(value) => { setEndDate(value); setPage(1); }} />
+      <Input label="Search" value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Exam or subject" />
+    </div>
     <ErrorText>{data.error}</ErrorText>
-    <Table rows={data.rows} columns={[
-      { key: "exam_name", label: "Exam Name" }, { key: "subject_name", label: "Subject" },
+    <Table rows={filtered.slice((page - 1) * 25, page * 25)} columns={[
+      { key: "exam_name", label: "Exam Name" }, { key: "exam_type", label: "Exam Type" }, { key: "subject_name", label: "Subject" },
+      { key: "course_name", label: "Course" }, { key: "degree_name", label: "Degree" }, { key: "year_name", label: "Year" }, { key: "semester_name", label: "Semester" },
       { key: "exam_date", label: "Date" }, { key: "session", label: "Session" },
       { key: "from_time", label: "Time From" }, { key: "to_time", label: "Time To" },
     ]} />
+    <PageControls page={page} count={filtered.length} onChange={setPage} />
+  </>;
+}
+
+export function StaffExamsPage() {
+  const data = useData("exams/my-staff-exams", "exams");
+  const [subject, setSubject] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [page, setPage] = useState(1);
+  const subjects = [...new Map(data.rows.map((row) => [row.subject_name, { value: row.subject_name, label: row.subject_name }])).values()];
+  const filtered = data.rows.filter((row) => (!subject || row.subject_name === subject)
+    && (!startDate || String(row.exam_date).slice(0, 10) >= startDate)
+    && (!endDate || String(row.exam_date).slice(0, 10) <= endDate));
+  return <>
+    <Header eyebrow="STAFF PORTAL" title="My Exam" description="Published exam timetables for subjects assigned to you." />
+    <div className="workflow-filter">
+      <Select label="Subject" value={subject} onChange={(value) => { setSubject(value); setPage(1); }} options={subjects} placeholder="All assigned subjects" />
+      <Input label="Start Date" type="date" value={startDate} onChange={(value) => { setStartDate(value); setPage(1); }} />
+      <Input label="End Date" type="date" min={startDate || undefined} value={endDate} onChange={(value) => { setEndDate(value); setPage(1); }} />
+    </div>
+    <ErrorText>{data.error}</ErrorText>
+    <Table rows={filtered.slice((page - 1) * 25, page * 25)} columns={[
+      { key: "exam_name", label: "Exam" }, { key: "exam_type", label: "Exam Type" },
+      { key: "subject_name", label: "Subject" }, { key: "course_name", label: "Course" },
+      { key: "degree_name", label: "Degree" }, { key: "year_name", label: "Year" },
+      { key: "semester_name", label: "Semester" }, { key: "section", label: "Section" },
+      { key: "exam_date", label: "Date" }, { key: "session", label: "Session" },
+      { key: "from_time", label: "Start Time" }, { key: "to_time", label: "End Time" },
+    ]} />
+    <PageControls page={page} count={filtered.length} onChange={setPage} />
   </>;
 }
 
@@ -803,15 +1047,32 @@ export function StudentMarksheetPage() {
   const [examId, setExamId] = useState("");
   const data = useData(`exams/my-marksheet${examId ? `?exam_id=${examId}` : ""}`, "results");
   const exams = data.extra.exams || [];
+  const csvColumns = [
+    { label: "Subject", value: (row) => row.subject_name },
+    { label: "Obtained", value: (row) => row.scored },
+    { label: "Maximum", value: (row) => row.max_mark },
+    { label: "Grade", value: (row) => row.grade_name },
+    { label: "Grade Point", value: (row) => row.grade_point },
+    { label: "Result", value: (row) => row.result },
+    { label: "Remarks", value: (row) => row.remarks },
+  ];
   return <>
-    <Header eyebrow="STUDENT PORTAL" title="My Marksheet" description="Published results for the selected student." />
+    <Header eyebrow="STUDENT PORTAL" title="My Mark Sheet" description="Only published results for your own student profile are shown." action={examId && <button className="button secondary" onClick={() => downloadCsv("my-marksheet.csv", data.rows, csvColumns)}>Download CSV</button>} />
     <div className="workflow-filter"><Select label="Exam" value={examId} onChange={setExamId} options={exams.map((row) => ({ value: row.id, label: row.name }))} placeholder="Select an exam" /></div>
     <ErrorText>{data.error}</ErrorText>
     <Table rows={data.rows} columns={[
       { key: "subject_name", label: "Subject" }, { key: "scored", label: "Mark Scored" },
-      { key: "max_mark", label: "Max Mark" }, { key: "result", label: "Pass / Fail" },
+      { key: "max_mark", label: "Max Mark" }, { key: "grade_name", label: "Grade" },
+      { key: "grade_point", label: "Grade Point" }, { key: "result", label: "Pass / Fail" },
       { key: "remarks", label: "Remarks" },
     ]} />
-    {examId && <section className="metric-grid"><article className="metric-card"><span>TOTAL</span><strong>{data.extra.total ?? 0}</strong></article><article className="metric-card"><span>MAX MARK</span><strong>{data.extra.max ?? 0}</strong></article><article className="metric-card"><span>PERCENTAGE</span><strong>{data.extra.percentage === null || data.extra.percentage === undefined ? "—" : `${Number(data.extra.percentage).toFixed(2)}%`}</strong></article></section>}
+    {examId && <section className="metric-grid">
+      <article className="metric-card"><span>TOTAL</span><strong>{data.extra.total ?? "—"}</strong></article>
+      <article className="metric-card"><span>MAX MARK</span><strong>{data.extra.max ?? "—"}</strong></article>
+      <article className="metric-card"><span>PERCENTAGE</span><strong>{data.extra.percentage === null || data.extra.percentage === undefined ? "—" : `${Number(data.extra.percentage).toFixed(2)}%`}</strong></article>
+      <article className="metric-card"><span>OVERALL GRADE</span><strong>{data.extra.overall_grade || "—"}</strong></article>
+      <article className="metric-card"><span>OVERALL GRADE POINT</span><strong>{data.extra.overall_grade_point === null || data.extra.overall_grade_point === undefined ? "—" : Number(data.extra.overall_grade_point).toFixed(2)}</strong></article>
+      <article className="metric-card"><span>RESULT</span><strong>{data.extra.overall_result || "—"}</strong></article>
+    </section>}
   </>;
 }

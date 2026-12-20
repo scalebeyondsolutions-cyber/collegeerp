@@ -657,6 +657,8 @@ CREATE TABLE IF NOT EXISTS grades (
   name VARCHAR(40) NOT NULL,
   from_mark DECIMAL(5,2) NOT NULL,
   to_mark DECIMAL(5,2) NOT NULL,
+  grade_point DECIMAL(4,2) NOT NULL DEFAULT 0,
+  description VARCHAR(255) NOT NULL DEFAULT '',
   result ENUM('Pass', 'Fail') NOT NULL,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -674,6 +676,9 @@ CREATE TABLE IF NOT EXISTS exams (
   semester_id BIGINT UNSIGNED NOT NULL,
   class_name VARCHAR(80) NOT NULL,
   name VARCHAR(120) NOT NULL,
+  exam_type VARCHAR(80) NOT NULL DEFAULT 'General',
+  start_date DATE NULL,
+  end_date DATE NULL,
   is_published BOOLEAN NOT NULL DEFAULT FALSE,
   created_by BIGINT UNSIGNED NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -720,6 +725,7 @@ CREATE TABLE IF NOT EXISTS exam_schedules (
 CREATE TABLE IF NOT EXISTS exam_schedule_sections (
   schedule_id BIGINT UNSIGNED NOT NULL,
   section VARCHAR(80) NOT NULL,
+  marks_submitted BOOLEAN NOT NULL DEFAULT FALSE,
   PRIMARY KEY (schedule_id, section),
   CONSTRAINT fk_exam_schedule_sections_schedule FOREIGN KEY (schedule_id) REFERENCES exam_schedules(id) ON DELETE CASCADE
 );
@@ -744,13 +750,20 @@ CREATE TABLE IF NOT EXISTS exam_marks (
 CREATE TABLE IF NOT EXISTS period_timings (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   college_id BIGINT UNSIGNED NOT NULL,
+  academic_year_id BIGINT UNSIGNED NULL,
   name VARCHAR(80) NOT NULL,
   from_time TIME NOT NULL,
   to_time TIME NOT NULL,
+  period_number SMALLINT UNSIGNED NOT NULL DEFAULT 1,
   sort_order INT NOT NULL DEFAULT 0,
+  is_break BOOLEAN NOT NULL DEFAULT FALSE,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_periods_college_name (college_id, name),
+  UNIQUE KEY uq_periods_college_session_name (college_id, academic_year_id, name),
+  KEY ix_periods_college_session_active (college_id, academic_year_id, is_active, period_number),
   CONSTRAINT fk_periods_college FOREIGN KEY (college_id) REFERENCES colleges(id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_periods_academic_year FOREIGN KEY (academic_year_id) REFERENCES academic_years(id)
     ON DELETE CASCADE ON UPDATE CASCADE
 );
 
@@ -772,6 +785,103 @@ CREATE TABLE IF NOT EXISTS timetable_entries (
     ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT fk_timetable_period FOREIGN KEY (period_id) REFERENCES period_timings(id)
     ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS timetable_schedules (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NOT NULL,
+  academic_year_id BIGINT UNSIGNED NOT NULL,
+  course_id BIGINT UNSIGNED NOT NULL,
+  degree_id BIGINT UNSIGNED NOT NULL,
+  year_id BIGINT UNSIGNED NOT NULL,
+  semester_id BIGINT UNSIGNED NOT NULL,
+  class_name VARCHAR(80) NOT NULL,
+  section VARCHAR(80) NOT NULL,
+  working_days VARCHAR(100) NOT NULL DEFAULT 'Monday,Tuesday,Wednesday,Thursday,Friday,Saturday',
+  status ENUM('Draft', 'Published') NOT NULL DEFAULT 'Draft',
+  created_by BIGINT UNSIGNED NULL,
+  published_at TIMESTAMP NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_timetable_schedule_section (college_id, academic_year_id, course_id, degree_id, year_id, semester_id, class_name, section),
+  KEY ix_timetable_schedule_status (college_id, status, academic_year_id),
+  CONSTRAINT fk_timetable_schedules_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE CASCADE,
+  CONSTRAINT fk_timetable_schedules_academic_year FOREIGN KEY (academic_year_id) REFERENCES academic_years(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_timetable_schedules_course FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_timetable_schedules_degree FOREIGN KEY (degree_id) REFERENCES degrees(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_timetable_schedules_year FOREIGN KEY (year_id) REFERENCES course_years(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_timetable_schedules_semester FOREIGN KEY (semester_id) REFERENCES semesters(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_timetable_schedules_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS timetable_slots (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  timetable_id BIGINT UNSIGNED NOT NULL,
+  college_id BIGINT UNSIGNED NOT NULL,
+  academic_year_id BIGINT UNSIGNED NOT NULL,
+  day ENUM('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday') NOT NULL,
+  period_id BIGINT UNSIGNED NOT NULL,
+  entry_type ENUM('class', 'free') NOT NULL DEFAULT 'class',
+  subject_id BIGINT UNSIGNED NULL,
+  staff_id BIGINT UNSIGNED NULL,
+  room_name VARCHAR(80) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_timetable_slot (timetable_id, day, period_id),
+  UNIQUE KEY uq_timetable_staff_slot (college_id, academic_year_id, day, period_id, staff_id),
+  UNIQUE KEY uq_timetable_room_slot (college_id, academic_year_id, day, period_id, room_name),
+  KEY ix_timetable_slots_period (period_id, day),
+  KEY ix_timetable_slots_staff (staff_id, day, period_id),
+  CONSTRAINT fk_timetable_slots_schedule FOREIGN KEY (timetable_id) REFERENCES timetable_schedules(id) ON DELETE CASCADE,
+  CONSTRAINT fk_timetable_slots_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE CASCADE,
+  CONSTRAINT fk_timetable_slots_academic_year FOREIGN KEY (academic_year_id) REFERENCES academic_years(id) ON DELETE CASCADE,
+  CONSTRAINT fk_timetable_slots_period FOREIGN KEY (period_id) REFERENCES period_timings(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_timetable_slots_subject FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_timetable_slots_staff FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS classroom_work_items (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NOT NULL,
+  staff_id BIGINT UNSIGNED NOT NULL,
+  academic_year_id BIGINT UNSIGNED NOT NULL,
+  semester_id BIGINT UNSIGNED NOT NULL,
+  subject_id BIGINT UNSIGNED NOT NULL,
+  class_name VARCHAR(80) NOT NULL DEFAULT '',
+  section VARCHAR(80) NOT NULL DEFAULT '',
+  type ENUM('assignment', 'activity', 'note') NOT NULL,
+  title VARCHAR(180) NOT NULL,
+  description TEXT NOT NULL,
+  start_date DATE NULL,
+  due_date DATE NULL,
+  attachment_name VARCHAR(255) NULL,
+  attachment_data_url LONGTEXT NULL,
+  is_published BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY ix_classroom_work_scope (college_id, type, academic_year_id, semester_id, subject_id, start_date),
+  KEY ix_classroom_work_staff (college_id, staff_id, type, start_date),
+  CONSTRAINT fk_classroom_work_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE CASCADE,
+  CONSTRAINT fk_classroom_work_staff FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE CASCADE,
+  CONSTRAINT fk_classroom_work_year FOREIGN KEY (academic_year_id) REFERENCES academic_years(id) ON DELETE CASCADE,
+  CONSTRAINT fk_classroom_work_semester FOREIGN KEY (semester_id) REFERENCES semesters(id) ON DELETE CASCADE,
+  CONSTRAINT fk_classroom_work_subject FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS classroom_work_submissions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NOT NULL,
+  work_item_id BIGINT UNSIGNED NOT NULL,
+  student_id BIGINT UNSIGNED NOT NULL,
+  status ENUM('Submitted', 'Completed', 'Rejected') NOT NULL DEFAULT 'Submitted',
+  submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  reviewed_by BIGINT UNSIGNED NULL,
+  reviewed_at TIMESTAMP NULL,
+  UNIQUE KEY uq_classroom_submission (college_id, work_item_id, student_id),
+  KEY ix_classroom_submission_status (college_id, work_item_id, status),
+  CONSTRAINT fk_classroom_submission_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE CASCADE,
+  CONSTRAINT fk_classroom_submission_work FOREIGN KEY (work_item_id) REFERENCES classroom_work_items(id) ON DELETE CASCADE,
+  CONSTRAINT fk_classroom_submission_student FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
+  CONSTRAINT fk_classroom_submission_reviewer FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
 INSERT IGNORE INTO modules (name, slug, sort_order) VALUES
@@ -829,7 +939,7 @@ JOIN (
   UNION ALL SELECT 'staff-attendance', 'Attendance to Biometric Record', 'staff-attendance-to-biometric-record', 40
   UNION ALL SELECT 'staff-attendance', 'Attendance Report', 'staff-attendance-report', 50
   UNION ALL SELECT 'activities', 'Assignment', 'assignment', 10
-  UNION ALL SELECT 'activities', 'Activity', 'activity', 20
+  UNION ALL SELECT 'activities', 'Activities', 'activity', 20
   UNION ALL SELECT 'activities', 'Notes', 'notes', 30
   UNION ALL SELECT 'club', 'Clubs', 'clubs', 10
   UNION ALL SELECT 'club', 'Club Attendance', 'club-attendance', 20
@@ -862,7 +972,8 @@ JOIN (
   UNION ALL SELECT 'student-portal', 'My Assignments', 'student-my-assignments', 50
   UNION ALL SELECT 'student-portal', 'My Notes', 'student-my-notes', 60
   UNION ALL SELECT 'student-portal', 'My Clubs', 'student-my-clubs', 70
-  UNION ALL SELECT 'student-portal', 'My Club Activities', 'student-my-club-activities', 80
+  UNION ALL SELECT 'student-portal', 'My Activities', 'student-my-activities', 80
+  UNION ALL SELECT 'student-portal', 'My Club Activities', 'student-my-club-activities', 85
   UNION ALL SELECT 'student-portal', 'Notifications', 'student-notifications', 90
   UNION ALL SELECT 'student-portal', 'Teacher Message', 'teacher-message', 100
   UNION ALL SELECT 'staff-portal', 'My Attendance', 'staff-my-attendance', 10
@@ -872,11 +983,14 @@ JOIN (
   UNION ALL SELECT 'staff-portal', 'My Exam Timetable', 'staff-my-exam-timetable', 50
   UNION ALL SELECT 'staff-portal', 'Assign Assignments', 'assign-assignments', 60
   UNION ALL SELECT 'staff-portal', 'Assign Notes', 'assign-notes', 70
-  UNION ALL SELECT 'staff-portal', 'My Clubs', 'staff-my-clubs', 80
-  UNION ALL SELECT 'staff-portal', 'My Club Activities', 'staff-my-club-activities', 90
-  UNION ALL SELECT 'staff-portal', 'Notifications', 'staff-notifications', 100
-  UNION ALL SELECT 'staff-portal', 'Student Message', 'student-message', 110
+  UNION ALL SELECT 'staff-portal', 'Assign Activities', 'assign-activities', 80
+  UNION ALL SELECT 'staff-portal', 'My Clubs', 'staff-my-clubs', 90
+  UNION ALL SELECT 'staff-portal', 'My Club Activities', 'staff-my-club-activities', 100
+  UNION ALL SELECT 'staff-portal', 'Notifications', 'staff-notifications', 110
+  UNION ALL SELECT 'staff-portal', 'Student Message', 'student-message', 120
 ) seed ON seed.module_slug = m.slug;
+
+UPDATE pages SET name = 'Activities' WHERE slug = 'activity';
 
 UPDATE roles
 SET name = 'Superadmin',

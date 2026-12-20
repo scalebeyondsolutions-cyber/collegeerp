@@ -218,6 +218,44 @@ tbody tr:hover { background: #fcfcfe; }
 .pagination { display: flex; align-items: center; gap: 9px; color: #8791a3; font-size: 10px; }
 .pagination .button { padding: 7px 9px; font-size: 10px; }
 .resource-form-page { max-width: 1050px; }
+.classroom-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin: 0 0 16px; padding: 15px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.classroom-filters .field { min-width: 0; }
+.classroom-editor { max-width: 1050px; }
+.classroom-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; align-items: start; }
+.classroom-form-grid textarea { width: 100%; padding: 11px 12px; border: 1px solid #dfe4ed; border-radius: 8px; color: #182238; font-size: 13px; resize: vertical; }
+.classroom-wide { grid-column: 1 / -1; }
+.classroom-form-grid input[type="file"] { padding: 9px; }
+.classroom-form-grid small { color: #8791a3; font-size: 10px; font-weight: 400; }
+.classroom-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.classroom-card { display: flex; flex-direction: column; min-width: 0; padding: 19px; border: 1px solid var(--line); border-radius: 11px; background: #fff; box-shadow: 0 2px 6px #26365c05; }
+.classroom-card h2 { margin: 8px 0 6px; color: #253148; font: 700 16px Manrope, sans-serif; }
+.classroom-card p { margin: 0; color: #69758a; font-size: 11px; line-height: 1.65; white-space: pre-wrap; }
+.classroom-card-kicker { color: #6f7dc3; font-size: 10px; font-weight: 700; line-height: 1.5; }
+.classroom-card dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 17px 0 0; padding-top: 13px; border-top: 1px solid #eff1f5; }
+.classroom-card dl div { display: grid; gap: 4px; }
+.classroom-card dt { color: #929bad; font-size: 9px; }
+.classroom-card dd { margin: 0; color: #465166; font-size: 10px; font-weight: 600; }
+.classroom-card-footer { display: flex; justify-content: flex-end; margin-top: auto; padding-top: 16px; }
+.classroom-status { display: inline-flex; align-items: center; padding: 5px 9px; border-radius: 20px; color: #59657a; background: #f0f2f6; font-size: 9px; font-weight: 700; white-space: nowrap; }
+.classroom-status.completed { color: #16835d; background: #e7f7f0; }
+.classroom-status.submitted { color: #8b6718; background: #fff6df; }
+.classroom-status.rejected { color: #bd3935; background: #fff0ef; }
+.classroom-status.not-submitted { color: #737e91; background: #f0f2f6; }
+.classroom-attachment { display: inline-flex; flex-direction: column; align-items: flex-start; margin-top: 12px; }
+.classroom-inline-error { color: #bd3935; font-size: 9px; }
+.classroom-note-preview { display: -webkit-box; overflow: hidden; margin-top: 9px; color: #69758a; font-size: 11px; line-height: 1.6; white-space: pre-wrap; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
+.classroom-note-content { margin: 12px 0; color: #465166; font-size: 12px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.classroom-card-open { display: flex; flex: 1; flex-direction: column; align-items: flex-start; padding: 0; border: 0; color: inherit; background: transparent; text-align: left; }
+.classroom-card-open strong { margin-top: 8px; color: #253148; font: 700 15px Manrope, sans-serif; }
+.classroom-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; color: #8791a3; font-size: 10px; }
+.classroom-pagination > div { display: flex; gap: 7px; }
+.classroom-pagination .button { padding: 7px 10px; font-size: 10px; }
+.classroom-card-grid + .classroom-pagination { margin-bottom: 5px; }
+@media (max-width: 680px) {
+  .classroom-form-grid { grid-template-columns: 1fr; }
+  .classroom-wide { grid-column: auto; }
+  .classroom-card-grid { grid-template-columns: 1fr; }
+}
 .resource-editor { padding: 22px; }
 .resource-editor .editor-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px; }
 .resource-editor .editor-fields > .alert { grid-column: 1 / -1; }
@@ -243,6 +281,36 @@ tbody tr:hover { background: #fcfcfe; }
 .matrix-cell { display: grid; gap: 5px; min-height: 48px; align-content: center; }
 .matrix-cell strong { color: #4057bf; font-size: 10px; }
 .matrix-cell span, .empty-slot { color: #8791a3; font-size: 9px; }
+.matrix-cell .schedule-section { color: #788397; font-size: 9px; }
+.field-check { display: flex; align-items: center; gap: 9px; color: #4a5569; font-size: 12px; font-weight: 600; }
+.field-check input, .working-day-picker input { width: 16px; height: 16px; accent-color: var(--blue); }
+.timetable-editor, .timetable-list-panel { padding: 20px; margin-bottom: 20px; }
+.timetable-editor > .section-heading { align-items: flex-start; }
+.timetable-header-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 20px 0; }
+.working-day-picker { display: flex; flex-wrap: wrap; gap: 12px 20px; padding: 14px 16px; margin: 0 0 18px; border: 1px solid var(--line); border-radius: 8px; }
+.working-day-picker legend { padding: 0 6px; color: #4a5569; font-size: 12px; font-weight: 700; }
+.working-day-picker label { display: inline-flex; align-items: center; gap: 7px; color: #4a5569; font-size: 11px; }
+.timetable-context { display: grid; gap: 5px; padding: 12px 14px; margin-bottom: 14px; border: 1px solid #e6eaff; border-radius: 8px; background: #f7f8ff; color: #4656a8; font-size: 12px; }
+.timetable-context span { color: #788397; font-size: 11px; }
+.timetable-copy-hint { padding: 12px 14px; border-radius: 8px; color: #4d5870; background: #f5f7fb; font-size: 12px; }
+.timetable-edit-grid { margin: 16px 0; }
+.timetable-edit-grid .matrix-table { min-width: 1000px; }
+.timetable-edit-grid .matrix-table th, .timetable-edit-grid .matrix-table td { min-width: 130px; }
+.timetable-edit-grid .matrix-table td { padding: 6px; }
+.timetable-slot-button { width: 100%; min-height: 64px; display: grid; place-items: center; padding: 8px; border: 1px dashed #dfe4ed; border-radius: 7px; color: #4d5870; background: #fff; text-align: center; }
+.timetable-slot-button:hover:not(:disabled) { border-color: #8396f5; background: #f7f8ff; }
+.timetable-slot-button:disabled { cursor: default; }
+.timetable-slot-button > span { display: grid; gap: 5px; }
+.timetable-slot-button strong { color: #4057bf; font-size: 10px; }
+.timetable-slot-button small { color: #8791a3; font-size: 9px; }
+.timetable-slot-button.disabled { background: #f7f8fa; }
+.period-break, .free-slot-label { display: inline-block; padding: 5px 8px; border-radius: 6px; color: #647087; background: #f0f2f6; font-size: 10px; font-weight: 700; }
+.timetable-save-actions { display: flex; justify-content: flex-end; gap: 9px; padding-top: 16px; }
+.timetable-filters { flex-wrap: wrap; }
+.timetable-list-panel .filter-bar { margin: 0 0 18px; padding: 0; border: 0; }
+.timetable-list-panel .filter-bar .field { min-width: 210px; }
+.timetable-list-panel .pagination { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding-top: 16px; color: #788397; font-size: 11px; }
+.timetable-list-panel .pagination .button { padding: 7px 10px; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 22px; background: #10182b80; }
 .modal-panel { width: min(100%, 720px); max-height: min(88vh, 900px); overflow: auto; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 24px 70px #11182740; }
 .modal-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
@@ -346,6 +414,7 @@ button.workflow-card:hover { border-color: #b9c3fa; box-shadow: 0 6px 18px #2636
   .module-check-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .profile-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workflow-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .timetable-header-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .staff-attendance-row { grid-template-columns: 1fr; }
   .attendance-times { max-width: 600px; }
 }
@@ -376,6 +445,9 @@ button.workflow-card:hover { border-color: #b9c3fa; box-shadow: 0 6px 18px #2636
   .modal-form { grid-template-columns: 1fr; }
   .modal-form > .field:has(textarea), .modal-form > .editor-actions, .modal-form > .alert { grid-column: auto; }
   .profile-fields { grid-template-columns: 1fr; }
+  .timetable-header-grid { grid-template-columns: 1fr; }
+  .timetable-list-panel .filter-bar .field { min-width: 0; }
+  .timetable-list-panel .pagination { justify-content: center; }
   .workflow-fields { grid-template-columns: 1fr; }
   .workflow-filter { align-items: stretch; flex-direction: column; }
   .attendance-row { grid-template-columns: 1fr; align-items: start; }
@@ -383,4 +455,12 @@ button.workflow-card:hover { border-color: #b9c3fa; box-shadow: 0 6px 18px #2636
   .attendance-times { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .student-switch-button span { display: none; }
   .active-student-label { display: none; }
+}
+
+@media print {
+  .sidebar, .topbar, .page-header .button, .filter-bar, .alert, .timetable-list-panel, .timetable-editor, button { display: none !important; }
+  .main-area { width: 100%; margin: 0; }
+  .app-shell { display: block; }
+  .matrix-panel { overflow: visible; border: 0; box-shadow: none; }
+  .matrix-table { min-width: 100%; }
 }

@@ -12,6 +12,7 @@ process.env.SESSION_SECRET = "test-session-secret-with-at-least-32-characters";
 const schema = await readFile(new URL("../database/schema.sql", import.meta.url), "utf8");
 const fullSchema = await readFile(new URL("../db.sql", import.meta.url), "utf8");
 const attendanceMigration = await readFile(new URL("../database/upgrade-attendance-notifications.sql", import.meta.url), "utf8");
+const examMigration = await readFile(new URL("../database/upgrade-exam-workflow.sql", import.meta.url), "utf8");
 
 function response() {
   return {
@@ -91,6 +92,16 @@ test("root db.sql stays identical to the canonical fresh-install schema", () => 
   assert.equal(fullSchema, schema);
 });
 
+test("exam schema supports exam dates, draft mark submission, and grading points", () => {
+  assert.match(schema, /exam_type VARCHAR\(80\) NOT NULL DEFAULT 'General'/);
+  assert.match(schema, /start_date DATE NULL/);
+  assert.match(schema, /end_date DATE NULL/);
+  assert.match(schema, /marks_submitted BOOLEAN NOT NULL DEFAULT FALSE/);
+  assert.match(schema, /grade_point DECIMAL\(4,2\) NOT NULL DEFAULT 0/);
+  assert.match(schema, /description VARCHAR\(255\) NOT NULL DEFAULT ''/);
+  assert.match(examMigration, /ADD COLUMN IF NOT EXISTS marks_submitted/);
+});
+
 test("attendance migration updates the actual page ordering column and tolerates a partial run", () => {
   assert.match(attendanceMigration, /ADD COLUMN IF NOT EXISTS is_current/);
   assert.match(attendanceMigration, /sort_order = 130/);
@@ -131,6 +142,127 @@ test("mark sheet listings only include published exams with section schedules", 
   assert.equal(res.statusCode, 200);
   assert.match(listQuery, /e\.is_published = TRUE/);
   assert.match(listQuery, /JOIN exam_schedule_sections scheduled_section/);
+});
+
+test("staff mark sheet queries enforce subject-specific allocation", async () => {
+  const token = createSession({ id: 21 });
+  let listQuery = "";
+  const db = {
+    async execute(sql) {
+      if (sql.includes("SELECT u.id, u.organization_id")) return [[{
+        id: 21, organization_id: 3, college_id: 4, username: "staff.demo",
+        name: "Staff", email: "staff@example.test", role_id: 6, is_active: 1,
+        must_change_password: 0, role_name: "Teacher", is_system_admin: 0,
+      }]];
+      if (sql.includes("SELECT 1 FROM roles_pages")) return [[{ allowed: 1 }]];
+      if (sql.includes("SELECT id FROM staff WHERE")) return [[{ id: 9 }]];
+      if (sql.includes("FROM staff_semester_allocations WHERE")) {
+        return [[{ semester_count: 1, subject_count: 1, semester_subject_count: 0 }]];
+      }
+      if (sql.includes("SELECT e.id AS exam_id")) {
+        listQuery = sql;
+        return [[]];
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+  const res = response();
+
+  await handleExamRoutes(
+    db,
+    { headers: { cookie: `collegeerp_session=${token}` }, url: "/api/mark-sheets", method: "GET" },
+    res,
+    ["mark-sheets"],
+    "GET",
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.match(listQuery, /assigned_subject\.subject_id = sc\.subject_id/);
+  assert.match(listQuery, /staff_semester_subject_allocations assigned_semester_subject/);
+  assert.match(listQuery, /scheduled_section\.section/);
+});
+
+test("staff mark sheet detail enforces the same allocated subject scope", async () => {
+  const token = createSession({ id: 21 });
+  let detailQuery = "";
+  const db = {
+    async execute(sql) {
+      if (sql.includes("SELECT u.id, u.organization_id")) return [[{
+        id: 21, organization_id: 3, college_id: 4, username: "staff.demo",
+        name: "Staff", email: "staff@example.test", role_id: 6, is_active: 1,
+        must_change_password: 0, role_name: "Teacher", is_system_admin: 0,
+      }]];
+      if (sql.includes("SELECT 1 FROM roles_pages")) return [[{ allowed: 1 }]];
+      if (sql.includes("SELECT id FROM staff WHERE")) return [[{ id: 9 }]];
+      if (sql.includes("FROM staff_semester_allocations WHERE")) {
+        return [[{ semester_count: 1, subject_count: 1, semester_subject_count: 0 }]];
+      }
+      if (sql.includes("SELECT e.* FROM exams e")) return [[{
+        id: 12, college_id: 4, name: "Midterm", exam_type: "Mid-Term",
+        is_published: 1, academic_year_id: 7, semester_id: 8, class_name: "A",
+      }]];
+      if (sql.includes("SELECT section FROM exam_sections")) return [[{ section: "A" }]];
+      if (sql.includes("SELECT s.id AS student_id")) {
+        detailQuery = sql;
+        return [[]];
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+  const res = response();
+
+  await handleExamRoutes(
+    db,
+    {
+      headers: { cookie: `collegeerp_session=${token}` },
+      url: "/api/exams/12/mark-sheet?section=A",
+      method: "GET",
+    },
+    res,
+    ["exams", "12", "mark-sheet"],
+    "GET",
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.match(detailQuery, /assigned_subject\.subject_id = sc\.subject_id/);
+  assert.match(detailQuery, /assigned_semester_subject\.subject_id = sc\.subject_id/);
+});
+
+test("staff exam timetable lists published schedules only for assigned subjects", async () => {
+  const token = createSession({ id: 21 });
+  let timetableQuery = "";
+  const db = {
+    async execute(sql) {
+      if (sql.includes("SELECT u.id, u.organization_id")) return [[{
+        id: 21, organization_id: 3, college_id: 4, username: "staff.demo",
+        name: "Staff", email: "staff@example.test", role_id: 6, is_active: 1,
+        must_change_password: 0, role_name: "Teacher", is_system_admin: 0,
+      }]];
+      if (sql.includes("SELECT 1 FROM roles_pages")) return [[{ allowed: 1 }]];
+      if (sql.includes("SELECT id FROM staff WHERE")) return [[{ id: 9 }]];
+      if (sql.includes("FROM staff_semester_allocations WHERE")) {
+        return [[{ semester_count: 1, subject_count: 1, semester_subject_count: 0 }]];
+      }
+      if (sql.includes("SELECT e.name AS exam_name")) {
+        timetableQuery = sql;
+        return [[]];
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+  const res = response();
+
+  await handleExamRoutes(
+    db,
+    { headers: { cookie: `collegeerp_session=${token}` }, url: "/api/exams/my-staff-exams", method: "GET" },
+    res,
+    ["my-staff-exams"],
+    "GET",
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.match(timetableQuery, /e\.is_published = TRUE/);
+  assert.match(timetableQuery, /assigned_subject\.subject_id = sc\.subject_id/);
 });
 
 test("notification listings and read updates are scoped to the signed-in user and college", async () => {

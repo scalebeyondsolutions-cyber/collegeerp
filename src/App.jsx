@@ -7,11 +7,13 @@ import {
   MarkSheetsPage,
   MyAttendancePage,
   StaffAttendancePage,
+  StaffExamsPage,
   StudentAttendancePage,
   StudentExamsPage,
   StudentMarksheetPage,
   StaffSemesterAllocationPage,
 } from "./workflows.jsx";
+import { ManagementClassroomPage, StaffClassroomPage, StudentClassroomPage } from "./classroom.jsx";
 
 function ErrorMessage({ children }) {
   return children ? <div className="alert" role="alert">{children}</div> : null;
@@ -1724,12 +1726,16 @@ function ModulesPage() {
 
 function PeriodTimingsPage() {
   const { rows, error, setError, loading, reload } = useRecords("periods", "periods");
+  const { rows: academicYears, error: academicYearError } = useRecords("timetable/period-options", "academic_years");
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
   function startEdit(period = null) {
     setEditing(period || {});
-    setForm(period ? { ...period } : { name: "", from_time: "", to_time: "", sort_order: 0 });
+    setForm(period ? { ...period, academic_year_id: period.academic_year_id || "" } : {
+      name: "", from_time: "", to_time: "", period_number: 1, academic_year_id: "",
+      is_break: false, is_active: true,
+    });
     setError("");
   }
   async function submit(event) {
@@ -1743,126 +1749,439 @@ function PeriodTimingsPage() {
     finally { setBusy(false); }
   }
   return <>
-    <PageHeader eyebrow="TIME TABLE" title="Period Timings" description="Set the teaching periods used in college timetables." action={<button className="button primary" onClick={() => startEdit()}>＋ Add Period</button>} />
-    <ErrorMessage>{error}</ErrorMessage>
+    <PageHeader eyebrow="TIME TABLE" title="Period Timings" description="Configure non-overlapping class and break periods. A session-specific period set replaces the all-sessions default for that academic year." action={<button className="button primary" onClick={() => startEdit()}>＋ Add Period</button>} />
+    <ErrorMessage>{error || academicYearError}</ErrorMessage>
     {editing && <Editor title={editing.id ? "Edit Period" : "Add Period"} onSubmit={submit} onCancel={() => setEditing(null)} busy={busy} saveLabel="Save period">
+      <SelectField label="Academic Session" value={form.academic_year_id} onChange={(academic_year_id) => setForm({ ...form, academic_year_id })} options={academicYears.map((year) => ({ value: year.id, label: year.name }))} placeholder="All sessions (default)" />
       <Field label="Period Name" value={form.name} onChange={(name) => setForm({ ...form, name })} required />
+      <Field label="Period Number" type="number" min="1" max="99" value={form.period_number} onChange={(period_number) => setForm({ ...form, period_number })} required />
       <Field label="From Time" type="time" value={form.from_time} onChange={(from_time) => setForm({ ...form, from_time })} required />
       <Field label="To Time" type="time" value={form.to_time} onChange={(to_time) => setForm({ ...form, to_time })} required />
-      <Field label="Order" type="number" value={form.sort_order} onChange={(sort_order) => setForm({ ...form, sort_order })} />
+      <label className="field-check"><input type="checkbox" checked={Boolean(form.is_break)} onChange={(event) => setForm({ ...form, is_break: event.target.checked })} /><span>Break period</span></label>
+      <label className="field-check"><input type="checkbox" checked={Boolean(form.is_active)} onChange={(event) => setForm({ ...form, is_active: event.target.checked })} /><span>Active</span></label>
     </Editor>}
     <section className="panel">{loading ? <p className="loading">Loading periods…</p> : <DataTable columns={[
+      { key: "period_number", label: "No." },
       { key: "name", label: "Period Name" },
+      { key: "academic_year_name", label: "Academic Session", render: (period) => period.academic_year_name || "All sessions" },
       { key: "from_time", label: "From Time" },
       { key: "to_time", label: "To Time" },
-    ]} rows={rows} onEdit={startEdit} emptyText="Add the college's period timings to begin." />}</section>
+      { key: "is_break", label: "Type", render: (period) => period.is_break ? "Break" : "Class" },
+      { key: "is_active", label: "Status", render: (period) => period.is_active ? "Active" : "Inactive" },
+    ]} rows={rows} onEdit={startEdit} onDelete={async (period) => {
+      if (!window.confirm(`Delete ${period.name}?`)) return;
+      try { await send(`periods/${period.id}`, "DELETE"); await reload(); }
+      catch (issue) { setError(issue.message); }
+    }} emptyText="Add the college's period timings to begin." />}</section>
   </>;
 }
 
-function TimeTableEntriesPage() {
-  const { rows, error, setError, loading, reload } = useRecords("timetable", "entries");
-  const { rows: periods } = useRecords("periods", "periods");
-  const [editing, setEditing] = useState(null);
+const TIMETABLE_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+function uniqueTimetableOptions(groups, key, label, filters = {}) {
+  const options = new Map();
+  groups.filter((group) => Object.entries(filters).every(([field, value]) => !value || String(group[field]) === String(value)))
+    .forEach((group) => options.set(String(group[key]), { value: String(group[key]), label: group[label] }));
+  return [...options.values()];
+}
+
+function selectedTimetableGroup(groups, form) {
+  return groups.find((group) => ["academic_year_id", "course_id", "degree_id", "year_id", "semester_id"]
+    .every((key) => String(group[key]) === String(form[key])) &&
+    group.class_name === form.class_name && group.section === form.section);
+}
+
+function initialTimetableForm() {
+  return {
+    academic_year_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "",
+    class_name: "", section: "", working_days: [...TIMETABLE_DAYS],
+  };
+}
+
+function TimetableGroupFields({ groups, form, setForm }) {
+  const years = uniqueTimetableOptions(groups, "academic_year_id", "academic_year_name");
+  const courses = uniqueTimetableOptions(groups, "course_id", "course_name", { academic_year_id: form.academic_year_id });
+  const degrees = uniqueTimetableOptions(groups, "degree_id", "degree_name", { academic_year_id: form.academic_year_id, course_id: form.course_id });
+  const academicYearsForGroup = { academic_year_id: form.academic_year_id, course_id: form.course_id, degree_id: form.degree_id };
+  const studyYears = uniqueTimetableOptions(groups, "year_id", "year_name", academicYearsForGroup);
+  const semesters = uniqueTimetableOptions(groups, "semester_id", "semester_name", { ...academicYearsForGroup, year_id: form.year_id });
+  const classes = uniqueTimetableOptions(groups, "class_name", "class_name", {
+    ...academicYearsForGroup, year_id: form.year_id, semester_id: form.semester_id,
+  });
+  const matchingGroups = groups.filter((group) =>
+    String(group.academic_year_id) === String(form.academic_year_id) &&
+    String(group.course_id) === String(form.course_id) &&
+    String(group.degree_id) === String(form.degree_id) &&
+    String(group.year_id) === String(form.year_id) &&
+    String(group.semester_id) === String(form.semester_id) &&
+    (!form.class_name || group.class_name === form.class_name));
+  const sections = [...new Map(matchingGroups.map((group) => [
+    group.section, { value: group.section, label: group.section },
+  ])).values()];
+  function change(field, value) {
+    const reset = {
+      academic_year_id: ["course_id", "degree_id", "year_id", "semester_id", "class_name", "section"],
+      course_id: ["degree_id", "year_id", "semester_id", "class_name", "section"],
+      degree_id: ["year_id", "semester_id", "class_name", "section"],
+      year_id: ["semester_id", "class_name", "section"],
+      semester_id: ["class_name", "section"],
+      class_name: ["section"],
+    }[field] || [];
+    setForm((current) => reset.reduce((next, key) => ({ ...next, [key]: "" }), { ...current, [field]: value }));
+  }
+  return <>
+    <SelectField label="Academic Year" value={form.academic_year_id} onChange={(value) => change("academic_year_id", value)} options={years} required />
+    <SelectField label="Course" value={form.course_id} onChange={(value) => change("course_id", value)} options={courses} required disabled={!form.academic_year_id} />
+    <SelectField label="Degree" value={form.degree_id} onChange={(value) => change("degree_id", value)} options={degrees} required disabled={!form.course_id} />
+    <SelectField label="Year" value={form.year_id} onChange={(value) => change("year_id", value)} options={studyYears} required disabled={!form.degree_id} />
+    <SelectField label="Semester" value={form.semester_id} onChange={(value) => change("semester_id", value)} options={semesters} required disabled={!form.year_id} />
+    <SelectField label="Class" value={form.class_name} onChange={(value) => change("class_name", value)} options={classes} required disabled={!form.semester_id} />
+    <SelectField label="Section" value={form.section} onChange={(section) => setForm({ ...form, section })} options={sections} required disabled={!form.class_name} />
+  </>;
+}
+
+function TimetableEntriesPage() {
+  const [master, setMaster] = useState({ academic_years: [], groups: [], subjects: [], staff: [] });
+  const [masterLoading, setMasterLoading] = useState(true);
+  const [masterError, setMasterError] = useState("");
+  const [schedules, setSchedules] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [searchText, setSearchText] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [editor, setEditor] = useState(null);
+  const [form, setForm] = useState(initialTimetableForm);
+  const [slots, setSlots] = useState({});
+  const [periods, setPeriods] = useState([]);
+  const [activeCell, setActiveCell] = useState(null);
+  const [slotDraft, setSlotDraft] = useState({ entry_type: "class", subject_id: "", staff_id: "", room_name: "" });
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({});
-  function startEdit(entry = null) {
-    setEditing(entry || {});
-    setForm(entry ? { ...entry } : {
-      academic_year: "", class_name: "", section: "", day: "Monday",
-      period_id: "", subject_name: "", teacher_name: "",
+
+  useEffect(() => {
+    let active = true;
+    api("timetable/options").then((data) => {
+      if (active) setMaster(data);
+    }).catch((issue) => {
+      if (active) setMasterError(issue.message);
+    }).finally(() => {
+      if (active) setMasterLoading(false);
     });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const query = new URLSearchParams({ page: String(page), search, status: statusFilter });
+    api(`timetable/plans?${query}`).then((data) => {
+      if (active) {
+        setSchedules(data.schedules || []);
+        setTotal(data.total || 0);
+      }
+    }).catch((issue) => {
+      if (active) setError(issue.message);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [page, search, statusFilter, refreshKey]);
+
+  useEffect(() => {
+    if (!form.academic_year_id) {
+      setPeriods([]);
+      return undefined;
+    }
+    let active = true;
+    const query = new URLSearchParams({ academic_year_id: form.academic_year_id });
+    if (editor?.id && editor.mode === "edit" &&
+        String(editor.source?.academic_year_id) === String(form.academic_year_id)) {
+      query.set("timetable_id", String(editor.id));
+    }
+    api(`timetable/options?${query}`)
+      .then((data) => { if (active) setPeriods(data.periods || []); })
+      .catch((issue) => { if (active) setError(issue.message); });
+    return () => { active = false; };
+  }, [form.academic_year_id, editor?.id, editor?.mode]);
+
+  function openNew() {
+    setEditor({ mode: "create" });
+    setForm(initialTimetableForm());
+    setSlots({});
     setError("");
   }
-  async function submit(event) {
+
+  async function openSchedule(row, mode = "edit") {
+    setError("");
+    try {
+      const data = await api(`timetable/plans/${row.id}`);
+      const item = data.timetable;
+      setForm({
+        academic_year_id: String(item.academic_year_id), course_id: String(item.course_id),
+        degree_id: String(item.degree_id), year_id: String(item.year_id), semester_id: String(item.semester_id),
+        class_name: item.class_name, section: item.section, working_days: item.working_days,
+      });
+      setSlots(Object.fromEntries(data.slots.map((slot) => [
+        `${slot.day}|${slot.period_id}`,
+        { day: slot.day, period_id: slot.period_id, entry_type: slot.entry_type, subject_id: slot.subject_id || "", staff_id: slot.staff_id || "", room_name: slot.room_name || "" },
+      ])));
+      setPeriods(data.periods || []);
+      setEditor({ mode, id: row.id, source: item });
+    } catch (issue) { setError(issue.message); }
+  }
+
+  function openCell(day, period) {
+    const key = `${day}|${period.id}`;
+    setSlotDraft(slots[key] ? { ...slots[key] } : { entry_type: "class", subject_id: "", staff_id: "", room_name: "" });
+    setActiveCell({ day, period });
+  }
+
+  function saveCell(event) {
+    event.preventDefault();
+    const key = `${activeCell.day}|${activeCell.period.id}`;
+    const next = { ...slots };
+    if (slotDraft.entry_type === "free") {
+      next[key] = { day: activeCell.day, period_id: activeCell.period.id, entry_type: "free", subject_id: "", staff_id: "", room_name: "" };
+    } else {
+      if (!slotDraft.subject_id || !slotDraft.staff_id) {
+        setError("Choose both a subject and an active staff member for a class period.");
+        return;
+      }
+      next[key] = { ...slotDraft, day: activeCell.day, period_id: activeCell.period.id, entry_type: "class" };
+    }
+    setSlots(next);
+    setActiveCell(null);
+    setError("");
+  }
+
+  function removeCell() {
+    const next = { ...slots };
+    delete next[`${activeCell.day}|${activeCell.period.id}`];
+    setSlots(next);
+    setActiveCell(null);
+  }
+
+  function toggleWorkingDay(day) {
+    if (form.working_days.includes(day)) {
+      const hasSlots = Object.values(slots).some((slot) => slot.day === day);
+      if (hasSlots && !window.confirm(`Remove ${day} and clear its timetable assignments?`)) return;
+      setSlots((current) => Object.fromEntries(Object.entries(current).filter(([, slot]) => slot.day !== day)));
+    }
+    const next = form.working_days.includes(day)
+      ? form.working_days.filter((item) => item !== day)
+      : TIMETABLE_DAYS.filter((item) => [...form.working_days, day].includes(item));
+    setForm({ ...form, working_days: next });
+  }
+
+  async function saveDraft(event) {
     event.preventDefault();
     setBusy(true);
+    setError("");
+    const payload = {
+      ...form,
+      academic_year_id: Number(form.academic_year_id),
+      course_id: Number(form.course_id),
+      degree_id: Number(form.degree_id),
+      year_id: Number(form.year_id),
+      semester_id: Number(form.semester_id),
+      working_days: form.working_days,
+      slots: Object.values(slots),
+    };
     try {
-      await send(editing?.id ? `timetable/${editing.id}` : "timetable", editing?.id ? "PUT" : "POST", {
-        ...form, period_id: Number(form.period_id),
-      });
-      setEditing(null);
-      await reload();
+      if (editor.mode === "copy") {
+        await send(`timetable/plans/${editor.id}/copy`, "POST", payload);
+      } else {
+        await send(editor.id ? `timetable/plans/${editor.id}` : "timetable/plans", editor.id ? "PUT" : "POST", payload);
+      }
+      setEditor(null);
+      setRefreshKey((key) => key + 1);
     } catch (issue) { setError(issue.message); }
     finally { setBusy(false); }
   }
-  async function remove(entry) {
-    if (!window.confirm(`Remove ${entry.period_name} from ${entry.day}?`)) return;
-    try { await send(`timetable/${entry.id}`, "DELETE"); await reload(); }
-    catch (issue) { setError(issue.message); }
+
+  async function publish(row) {
+    if (!window.confirm(`Publish the timetable for ${row.course_name} - ${row.degree_name} - ${row.year_name} - ${row.semester_name}, ${row.class_name} ${row.section}?`)) return;
+    try {
+      await send(`timetable/plans/${row.id}/publish`, "POST", {});
+      setRefreshKey((key) => key + 1);
+    } catch (issue) { setError(issue.message); }
   }
+
+  async function remove(row) {
+    if (!window.confirm(`Delete the ${row.status.toLowerCase()} timetable for ${row.class_name} ${row.section}?`)) return;
+    try {
+      await send(`timetable/plans/${row.id}`, "DELETE");
+      setRefreshKey((key) => key + 1);
+    } catch (issue) { setError(issue.message); }
+  }
+
+  const group = selectedTimetableGroup(master.groups, form);
+  const subjectOptions = master.subjects
+    .filter((subject) => String(subject.academic_year_id) === String(form.academic_year_id) && String(subject.semester_id) === String(form.semester_id))
+    .map((subject) => ({ value: String(subject.id), label: `${subject.code} - ${subject.name}` }));
+  const staffOptions = master.staff.map((member) => ({ value: String(member.id), label: `${member.name}${member.employee_no ? ` (${member.employee_no})` : ""}` }));
+  const totalPages = Math.max(1, Math.ceil(total / 25));
+
   return <>
-    <PageHeader eyebrow="TIME TABLE" title="Time Table" description="Assign subjects and teachers to class periods." action={<button className="button primary" onClick={() => startEdit()}>＋ Add Time Table</button>} />
-    <ErrorMessage>{error}</ErrorMessage>
-    {editing && <Editor title={editing.id ? "Edit Time Table Entry" : "Add Time Table Entry"} onSubmit={submit} onCancel={() => setEditing(null)} busy={busy} saveLabel="Save entry">
-      <Field label="Academic year" value={form.academic_year} onChange={(academic_year) => setForm({ ...form, academic_year })} required placeholder="2026-2027" />
-      <Field label="Class" value={form.class_name} onChange={(class_name) => setForm({ ...form, class_name })} required />
-      <Field label="Section" value={form.section} onChange={(section) => setForm({ ...form, section })} required />
-      <SelectField label="Day" value={form.day} onChange={(day) => setForm({ ...form, day })} options={["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((day) => ({ value: day, label: day }))} />
-      <SelectField label="Period Name" value={form.period_id} onChange={(period_id) => setForm({ ...form, period_id })} options={periods.map((period) => ({ value: period.id, label: `${period.name} (${period.from_time}–${period.to_time})` }))} />
-      <Field label="Subject Name" value={form.subject_name} onChange={(subject_name) => setForm({ ...form, subject_name })} required />
-      <Field label="Teacher" value={form.teacher_name} onChange={(teacher_name) => setForm({ ...form, teacher_name })} required />
-      {!periods.length && <p className="field-hint">Add Period Timings before creating a timetable entry.</p>}
-    </Editor>}
-    <section className="panel">{loading ? <p className="loading">Loading timetable…</p> : <DataTable columns={[
-      { key: "academic_year", label: "Academic year" }, { key: "class_name", label: "Class" },
-      { key: "section", label: "Section" }, { key: "day", label: "Day" },
-      { key: "period_name", label: "Period Name" }, { key: "subject_name", label: "Subject" },
-      { key: "teacher_name", label: "Teacher" },
-    ]} rows={rows} onEdit={startEdit} onDelete={remove} emptyText="Add a timetable entry to start building class schedules." />}</section>
+    <PageHeader eyebrow="TIME TABLE" title="Time Table" description="Build and publish weekly schedules for each class and section." action={!editor && <button className="button primary" onClick={openNew}>＋ Add Time Table</button>} />
+    <ErrorMessage>{masterError || error}</ErrorMessage>
+    {editor && <section className="panel timetable-editor">
+      <div className="section-heading">
+        <div><h2>{editor.mode === "copy" ? "Copy Timetable" : editor.id ? "Edit Draft Timetable" : "Add Timetable"}</h2><p className="muted">Choose the academic hierarchy, working days, and class assignments.</p></div>
+        <button type="button" className="button secondary" onClick={() => setEditor(null)}>Back to timetables</button>
+      </div>
+      <form onSubmit={saveDraft}>
+        <div className="timetable-header-grid">
+          <TimetableGroupFields groups={master.groups} form={form} setForm={setForm} />
+        </div>
+        <fieldset className="working-day-picker">
+          <legend>Working Days</legend>
+          {TIMETABLE_DAYS.map((day) => <label key={day}><input type="checkbox" checked={form.working_days.includes(day)} disabled={editor.mode === "copy"} onChange={() => toggleWorkingDay(day)} />{day}</label>)}
+        </fieldset>
+        {group && <div className="timetable-context"><strong>{group.course_name} - {group.degree_name} - {group.year_name} - {group.semester_name}</strong><span>{group.class_name} · Section {group.section}</span></div>}
+        {!masterLoading && !master.groups.length && <p className="field-hint">Active student sections with complete academic details are required before timetables can be created.</p>}
+        {!form.academic_year_id && <p className="field-hint">Select an academic year to load its active period timings.</p>}
+        {form.academic_year_id && !periods.length && <p className="field-hint">No active periods are configured for this academic year. Add period timings first.</p>}
+        {editor.mode === "copy" && <p className="timetable-copy-hint">The source slots will be copied as a draft. Periods are matched by period number in the target session.</p>}
+        {periods.length > 0 && editor.mode !== "copy" && <div className="table-wrap matrix-panel timetable-edit-grid">
+          <table className="matrix-table">
+            <thead><tr><th>Day</th>{periods.map((period) => <th key={period.id}>Period {period.period_number}<small>{period.name} · {period.from_time}–{period.to_time}</small></th>)}</tr></thead>
+            <tbody>{TIMETABLE_DAYS.map((day) => <tr key={day}><th>{day}</th>{periods.map((period) => {
+              const slot = slots[`${day}|${period.id}`];
+              const disabled = !form.working_days.includes(day) || period.is_break || editor.mode === "copy" || (!period.is_active && !slot);
+              const subject = master.subjects.find((item) => Number(item.id) === Number(slot?.subject_id));
+              const staffMember = master.staff.find((item) => Number(item.id) === Number(slot?.staff_id));
+              return <td key={period.id}>
+                {period.is_break
+                  ? <span className="period-break">{period.name}</span>
+                  : <button type="button" className={`timetable-slot-button${disabled ? " disabled" : ""}`} disabled={disabled} onClick={() => openCell(day, period)}>
+                    {slot?.entry_type === "free" ? <span className="free-slot-label">Free Period</span>
+                      : slot ? <span><strong>{subject?.name || "Selected subject"}</strong><small>{staffMember?.name || "Staff not selected"}{slot.room_name ? ` · ${slot.room_name}` : ""}{!period.is_active ? " · Inactive period" : ""}</small></span>
+                        : <span className="empty-slot">+ Add class</span>}
+                  </button>}
+              </td>;
+            })}</tr>)}</tbody>
+          </table>
+        </div>}
+        <div className="timetable-save-actions">
+          <button type="button" className="button secondary" onClick={() => setEditor(null)}>Cancel</button>
+          <button className="button primary" disabled={busy || masterLoading || !periods.length}>
+            {busy ? "Saving…" : editor.mode === "copy" ? "Save Copy as Draft" : "Save as Draft"}
+          </button>
+        </div>
+      </form>
+    </section>}
+    {activeCell && <Modal title={`${activeCell.day} · ${activeCell.period.name}`} onClose={() => setActiveCell(null)}>
+      <form className="modal-form" onSubmit={saveCell}>
+        <SelectField label="Slot Type" value={slotDraft.entry_type} onChange={(entry_type) => setSlotDraft({ ...slotDraft, entry_type })} options={[
+          { value: "class", label: "Subject Class" }, { value: "free", label: "Free Period" },
+        ]} />
+        {slotDraft.entry_type === "class" && <>
+          <SelectField label="Subject" value={slotDraft.subject_id} onChange={(subject_id) => setSlotDraft({ ...slotDraft, subject_id })} options={subjectOptions} required />
+          <SelectField label="Staff Member" value={slotDraft.staff_id} onChange={(staff_id) => setSlotDraft({ ...slotDraft, staff_id })} options={staffOptions} required />
+          <Field label="Classroom / Room" value={slotDraft.room_name} onChange={(room_name) => setSlotDraft({ ...slotDraft, room_name })} maxLength="80" />
+          {!subjectOptions.length && <p className="field-hint">No active subjects are assigned to this semester and academic year.</p>}
+          {!staffOptions.length && <p className="field-hint">No active staff members are available.</p>}
+        </>}
+        <div className="editor-actions">
+          <button type="button" className="button secondary danger-text" onClick={removeCell}>Clear Slot</button>
+          <button className="button primary">Save Slot</button>
+        </div>
+      </form>
+    </Modal>}
+    {!editor && <section className="panel timetable-list-panel">
+      <form className="filter-bar" onSubmit={(event) => { event.preventDefault(); setPage(1); setSearch(searchText); }}>
+        <Field label="Search" value={searchText} onChange={setSearchText} placeholder="Search course, session, class…" />
+        <SelectField label="Status" value={statusFilter} onChange={(value) => { setStatusFilter(value); setPage(1); }} options={[
+          { value: "Draft", label: "Draft" }, { value: "Published", label: "Published" },
+        ]} placeholder="All statuses" />
+        <button className="button primary">Filter</button>
+      </form>
+      {loading ? <p className="loading">Loading timetables…</p> : <DataTable columns={[
+        { key: "academic_year_name", label: "Academic Year" },
+        { key: "course_name", label: "Course" },
+        { key: "degree_name", label: "Degree" },
+        { key: "year_name", label: "Year" },
+        { key: "semester_name", label: "Semester" },
+        { key: "class_name", label: "Class / Section", render: (row) => `${row.class_name} · ${row.section}` },
+        { key: "slot_count", label: "Slots" },
+        { key: "status", label: "Status" },
+        { key: "actions", label: "Actions", render: (row) => <div className="row-actions">
+          {row.status === "Draft" && <button className="text-button" onClick={() => openSchedule(row)}>Edit</button>}
+          {row.status === "Draft" && <button className="text-button" onClick={() => publish(row)}>Publish</button>}
+          <button className="text-button" onClick={() => openSchedule(row, "copy")}>Copy</button>
+          <button className="text-button danger-text" onClick={() => remove(row)}>Delete</button>
+        </div> },
+      ]} rows={schedules} emptyText="Add a timetable draft for a class and section." />}
+      <div className="pagination">
+        <span>Showing {total ? (page - 1) * 25 + 1 : 0}–{Math.min(page * 25, total)} of {total}</span>
+        <button className="button secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Previous</button>
+        <span>Page {page} of {totalPages}</span>
+        <button className="button secondary" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Next</button>
+      </div>
+    </section>}
   </>;
 }
 
-function TimetableMatrix({ entries, periods, staff = false }) {
-  const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-    .filter((day) => entries.some((entry) => entry.day === day));
-  if (!days.length) return <section className="panel"><EmptyState title="No timetable found" text="Add timetable entries or choose different filters." /></section>;
+function TimetableMatrix({ slots = [], periods = [], staff = false, workingDays = TIMETABLE_DAYS, view = false }) {
+  const days = TIMETABLE_DAYS.filter((day) => workingDays.includes(day));
+  const hasClass = slots.some((slot) => slot.entry_type === "class");
+  if (!periods.length || !hasClass) return <section className="panel"><EmptyState title="No published timetable found" text="This class or staff member has no published timetable for the selected academic session." /></section>;
   return <section className="panel table-wrap matrix-panel"><table className="matrix-table">
-    <thead><tr><th>Day</th>{periods.map((period) => <th key={period.id}>{period.name}<small>{period.from_time}–{period.to_time}</small></th>)}</tr></thead>
+    <thead><tr><th>Day</th>{periods.map((period) => <th key={period.id}>Period {period.period_number}<small>{period.name} · {period.from_time}–{period.to_time}</small></th>)}</tr></thead>
     <tbody>{days.map((day) => <tr key={day}><th>{day}</th>{periods.map((period) => {
-      const entry = entries.find((item) => item.day === day && Number(item.period_id) === Number(period.id));
-      return <td key={period.id}>{entry ? <div className="matrix-cell">
-        <strong>{entry.subject_name || "—"}</strong>
-        <span>{staff ? `${entry.class_name} - ${entry.section}` : entry.teacher_name}</span>
-      </div> : <span className="empty-slot">-</span>}</td>;
+      const slot = slots.find((item) => item.day === day && Number(item.period_id) === Number(period.id));
+      if (period.is_break) return <td key={period.id}><span className="period-break">{period.name}</span></td>;
+      if (slot?.entry_type === "free") return <td key={period.id}><span className="free-slot-label">Free Period</span></td>;
+      return <td key={period.id}>{slot ? <div className="matrix-cell">
+        {staff
+          ? <><strong>{[slot.course_name, slot.degree_name, slot.year_name, slot.semester_name].filter(Boolean).join(" - ")}</strong><span>{slot.subject_name}</span></>
+          : <><strong>{slot.subject_name || "Subject"}</strong><span>{view ? `${slot.staff_name || ""}${slot.room_name ? ` · ${slot.room_name}` : ""}` : ""}</span></>}
+        {staff && <small className="schedule-section">{slot.class_name}{slot.section ? ` · Section ${slot.section}` : ""}{slot.room_name ? ` · ${slot.room_name}` : ""}</small>}
+      </div> : <span className="empty-slot">—</span>}</td>;
     })}</tr>)}</tbody>
   </table></section>;
 }
 
 function TimetableViewPage({ staff = false }) {
-  const { rows: allEntries } = useRecords("timetable", "entries");
-  const { rows: periods } = useRecords("periods", "periods");
-  const [filters, setFilters] = useState({ academic_year: "", class_name: "", section: "", teacher: "" });
-  const [result, setResult] = useState({ entries: [], periods: [] });
+  const [master, setMaster] = useState({ academic_years: [], groups: [], staff: [] });
+  const [filters, setFilters] = useState({ academic_year_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "", class_name: "", section: "", staff_id: "" });
+  const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
-  const years = [...new Set(allEntries.map((entry) => entry.academic_year))].sort().reverse();
-  const classes = [...new Set(allEntries.map((entry) => entry.class_name))].sort();
-  const sections = [...new Set(allEntries.filter((entry) => !filters.class_name || entry.class_name === filters.class_name).map((entry) => entry.section))].sort();
-  const teachers = [...new Set(allEntries.map((entry) => entry.teacher_name))].sort();
+  useEffect(() => {
+    api("timetable/options").then(setMaster).catch((issue) => setError(issue.message));
+  }, []);
   async function search(event) {
     event.preventDefault();
     setError("");
     const query = staff
-      ? `timetable/staff-view?teacher=${encodeURIComponent(filters.teacher)}`
-      : `timetable/view?academic_year=${encodeURIComponent(filters.academic_year)}&class_name=${encodeURIComponent(filters.class_name)}&section=${encodeURIComponent(filters.section)}`;
+      ? `timetable/staff-view?staff_id=${encodeURIComponent(filters.staff_id)}&academic_year_id=${encodeURIComponent(filters.academic_year_id)}`
+      : `timetable/published?${new URLSearchParams({
+        academic_year_id: filters.academic_year_id, course_id: filters.course_id,
+        degree_id: filters.degree_id, year_id: filters.year_id, semester_id: filters.semester_id,
+        class_name: filters.class_name, section: filters.section,
+      })}`;
     try { setResult(await api(query)); setSearched(true); }
     catch (issue) { setError(issue.message); setSearched(false); }
   }
   const title = staff ? "Staff Time Table" : "View Time Table";
+  const staffOptions = master.staff.map((member) => ({ value: String(member.id), label: member.name }));
   return <>
-    <PageHeader eyebrow="TIME TABLE" title={title} description={staff ? "View a teacher's schedule by day and period." : "Filter by academic year, class, and section."} />
-    <form className="filter-bar" onSubmit={search}>
+    <PageHeader eyebrow="TIME TABLE" title={title} description={staff ? "View a staff member's published weekly schedule." : "View a published schedule by Course, Degree, Year, Semester, and Section."} action={searched && <button className="button secondary" onClick={() => window.print()}>Print / Save PDF</button>} />
+    <form className="filter-bar timetable-filters" onSubmit={search}>
       {staff
-        ? <SelectField label="Teacher" value={filters.teacher} onChange={(teacher) => setFilters({ ...filters, teacher })} options={teachers.map((teacher) => ({ value: teacher, label: teacher }))} />
-        : <>
-          <SelectField label="Academic year" value={filters.academic_year} onChange={(academic_year) => setFilters({ ...filters, academic_year })} options={years.map((year) => ({ value: year, label: year }))} />
-          <SelectField label="Class" value={filters.class_name} onChange={(class_name) => setFilters({ ...filters, class_name, section: "" })} options={classes.map((class_name) => ({ value: class_name, label: class_name }))} />
-          <SelectField label="Section" value={filters.section} onChange={(section) => setFilters({ ...filters, section })} options={sections.map((section) => ({ value: section, label: section }))} />
-        </>}
+        ? <>
+          <SelectField label="Academic Year" value={filters.academic_year_id} onChange={(academic_year_id) => setFilters({ ...filters, academic_year_id })} options={master.academic_years.map((year) => ({ value: String(year.id), label: year.name }))} required />
+          <SelectField label="Staff Member" value={filters.staff_id} onChange={(staff_id) => setFilters({ ...filters, staff_id })} options={staffOptions} required />
+        </>
+        : <TimetableGroupFields groups={master.groups} form={filters} setForm={setFilters} />}
       <button className="button primary">View Time Table</button>
     </form>
     <ErrorMessage>{error}</ErrorMessage>
-    {searched && <TimetableMatrix entries={result.entries} periods={result.periods || periods} staff={staff} />}
+    {searched && result && <TimetableMatrix slots={result.slots} periods={result.periods} staff={staff} workingDays={result.timetable?.working_days || TIMETABLE_DAYS} view={!staff} />}
   </>;
 }
 
@@ -1875,9 +2194,9 @@ function PersonalTimetablePage({ staff }) {
       .catch((issue) => setError(issue.message));
   }, [staff]);
   return <>
-    <PageHeader eyebrow={staff ? "STAFF PORTAL" : "STUDENT PORTAL"} title="My Time Table" description="Your current schedule by day and period." />
+    <PageHeader eyebrow={staff ? "STAFF PORTAL" : "STUDENT PORTAL"} title="My Time Table" description="Your published weekly schedule by day and period." action={result?.slots?.length > 0 && <button className="button secondary" onClick={() => window.print()}>Print / Save PDF</button>} />
     <ErrorMessage>{error}</ErrorMessage>
-    {result && <TimetableMatrix entries={result.entries} periods={result.periods} staff={staff} />}
+    {result && <TimetableMatrix slots={result.slots} periods={result.periods} staff={staff} workingDays={result.timetable?.working_days || TIMETABLE_DAYS} />}
   </>;
 }
 
@@ -2074,7 +2393,17 @@ export default function App() {
   else if (activePage === "student-my-attendance") content = <MyAttendancePage />;
   else if (activePage === "staff-my-attendance") content = <MyAttendancePage staff />;
   else if (activePage === "student-my-exam-timetable") content = <StudentExamsPage />;
+  else if (activePage === "staff-my-exam-timetable") content = <StaffExamsPage />;
   else if (activePage === "student-my-marksheet") content = <StudentMarksheetPage />;
+  else if (activePage === "student-my-assignments") content = <StudentClassroomPage key={activePage} type="assignment" />;
+  else if (activePage === "student-my-notes") content = <StudentClassroomPage key={activePage} type="note" />;
+  else if (activePage === "student-my-activities") content = <StudentClassroomPage key={activePage} type="activity" />;
+  else if (activePage === "assign-assignments") content = <StaffClassroomPage key={activePage} type="assignment" />;
+  else if (activePage === "assign-notes") content = <StaffClassroomPage key={activePage} type="note" />;
+  else if (activePage === "assign-activities") content = <StaffClassroomPage key={activePage} type="activity" />;
+  else if (activePage === "assignment") content = <ManagementClassroomPage key={activePage} type="assignment" />;
+  else if (activePage === "activity") content = <ManagementClassroomPage key={activePage} type="activity" />;
+  else if (activePage === "notes") content = <ManagementClassroomPage key={activePage} type="note" />;
   else if (activePage === "student-attendance-entry") content = <StudentAttendancePage view="entry" />;
   else if (activePage === "student-attendance-view") content = <StudentAttendancePage view="view" />;
   else if (activePage === "student-attendance-monthly-view") content = <StudentAttendancePage view="report" />;
