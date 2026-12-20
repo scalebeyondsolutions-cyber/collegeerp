@@ -14,6 +14,15 @@ import {
   StaffSemesterAllocationPage,
 } from "./workflows.jsx";
 import { ManagementClassroomPage, StaffClassroomPage, StudentClassroomPage } from "./classroom.jsx";
+import {
+  AdminClubsPage,
+  ClubActivitiesPage,
+  ClubAttendancePage,
+  ClubAchievementsPage,
+  StaffClubsPage,
+  StudentClubsPage,
+  StudentClubActivitiesPage,
+} from "./clubs.jsx";
 
 function ErrorMessage({ children }) {
   return children ? <div className="alert" role="alert">{children}</div> : null;
@@ -2404,6 +2413,17 @@ export default function App() {
   else if (activePage === "assignment") content = <ManagementClassroomPage key={activePage} type="assignment" />;
   else if (activePage === "activity") content = <ManagementClassroomPage key={activePage} type="activity" />;
   else if (activePage === "notes") content = <ManagementClassroomPage key={activePage} type="note" />;
+  else if (activePage === "clubs") content = <AdminClubsPage />;
+  else if (activePage === "club-activity") content = <ClubActivitiesPage />;
+  else if (activePage === "club-attendance") content = <ClubAttendancePage />;
+  else if (activePage === "club-achievements") content = <ClubAchievementsPage />;
+  else if (activePage === "staff-my-clubs") content = <StaffClubsPage />;
+  else if (activePage === "staff-my-club-activities") content = <ClubActivitiesPage audience="staff" />;
+  else if (activePage === "staff-club-attendance") content = <ClubAttendancePage audience="staff" />;
+  else if (activePage === "staff-club-achievements") content = <ClubAchievementsPage audience="staff" />;
+  else if (activePage === "student-my-clubs") content = <StudentClubsPage />;
+  else if (activePage === "student-my-club-activities") content = <StudentClubActivitiesPage />;
+  else if (activePage === "student-my-club-achievements") content = <StudentClubsPage achievementsOnly />;
   else if (activePage === "student-attendance-entry") content = <StudentAttendancePage view="entry" />;
   else if (activePage === "student-attendance-view") content = <StudentAttendancePage view="view" />;
   else if (activePage === "student-attendance-monthly-view") content = <StudentAttendancePage view="report" />;

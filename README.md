@@ -14,6 +14,8 @@ Run [`database/upgrade-exam-workflow.sql`](./database/upgrade-exam-workflow.sql)
 
 Run [`database/upgrade-timetable-workflow.sql`](./database/upgrade-timetable-workflow.sql) once on existing installations after the academic management and semester-assignment migrations. It adds session-aware period timings and the draft/published timetable model while retaining legacy timetable rows. Fresh installations using `db.sql` already include these fields and tables.
 
+Run [`database/upgrade-club-management.sql`](./database/upgrade-club-management.sql) once on existing installations to add clubs, coordinator assignments, memberships, activities and registrations, meeting attendance, achievements, supporting files, and their portal pages. Fresh installations using `db.sql` already include the club tables and pages.
+
 Configure these environment variables in Vercel:
 
 - `DB_HOST`, `DB_PORT` (usually `4000`), `DB_USER`, `DB_PASSWORD`, `DB_NAME`
@@ -35,6 +37,8 @@ Organization and college lists support name search and 25-record pagination. The
 The requested college modules/pages are seeded in `modules` and `pages` and are available for assignment through role permissions. Roles can select a landing page from their allowed pages. Parent accounts can switch between linked students; the selected student context is validated on student-portal requests and is held in the current app session. Timetable management supports global or academic-session period sets, non-overlapping class/break timings, class/section drafts, Monday–Saturday subject/staff/room assignments, conflict checks, copying, and publishing. Only published schedules appear in student and staff portals; student schedules are matched to the selected student's complete academic profile, and staff schedules are matched to the authenticated staff profile. Timetable grids can be printed or saved as PDF from the browser.
 
 App Settings includes tenant-scoped departments, courses, degrees, years, semesters, academic years and batches, regulations, holidays, subjects, and staff allocation pages. System Settings → Master Data manages metadata definitions and their dropdown values. Staff profiles support login provisioning and experience/education records; student profiles include family, academic, and optional student/parent portal accounts. Student/staff attendance entry, views, reports, personal attendance, grading systems, exam schedules, marks, and student portal exam/marksheet pages are available to roles granted the corresponding pages. Staff attendance defaults to 09:00–16:00; Full Day/Half Day is explicitly selected during entry.
+
+Club Management provides tenant-scoped clubs and multiple faculty coordinators, student membership requests and approvals, published activity registration and review, meeting/activity attendance with Present/Absent/On Duty/Permission statuses and filtered CSV reports, and verified club achievements with supporting files. Staff club tools are limited to assigned clubs; student views use the authenticated or parent-selected student profile and show only published activities/achievements and that student's attendance.
 
 ## Access and storage
 

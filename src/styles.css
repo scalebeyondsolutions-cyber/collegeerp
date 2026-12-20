@@ -251,10 +251,24 @@ tbody tr:hover { background: #fcfcfe; }
 .classroom-pagination > div { display: flex; gap: 7px; }
 .classroom-pagination .button { padding: 7px 10px; font-size: 10px; }
 .classroom-card-grid + .classroom-pagination { margin-bottom: 5px; }
+.club-form { margin-bottom: 16px; }
+.club-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.club-form-grid .field { min-width: 0; }
+.club-form-grid select[multiple] { min-height: 100px; }
+.club-wide { grid-column: 1 / -1; }
+.club-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.club-file-links { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; }
+.club-file-links .text-button { text-align: left; }
+.club-table-identity { display: inline-flex; align-items: center; gap: 9px; }
+.club-table-identity img, .club-card-logo { width: 42px; height: 42px; object-fit: cover; border-radius: 8px; }
+.club-card-logo { width: 64px; height: 64px; margin-bottom: 10px; }
 @media (max-width: 680px) {
   .classroom-form-grid { grid-template-columns: 1fr; }
   .classroom-wide { grid-column: auto; }
   .classroom-card-grid { grid-template-columns: 1fr; }
+  .club-form-grid { grid-template-columns: 1fr; }
+  .club-wide { grid-column: auto; }
+  .club-card-grid { grid-template-columns: 1fr; }
 }
 .resource-editor { padding: 22px; }
 .resource-editor .editor-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px; }

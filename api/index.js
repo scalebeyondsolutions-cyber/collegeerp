@@ -21,6 +21,7 @@ import { handleNotificationRoutes } from "../lib/notifications.js";
 import { handleExamRoutes } from "../lib/exams.js";
 import { handlePortalRoutes } from "../lib/portal.js";
 import { handleClassroomRoutes } from "../lib/classroom.js";
+import { handleClubRoutes } from "../lib/clubs.js";
 
 export const routePath = (req) => {
   const url = new URL(req.url, "http://localhost");
@@ -540,6 +541,7 @@ export default async function handler(req, res) {
     if (parts[0] === "exams") return await handleExamRoutes(db, req, res, parts.slice(1), method);
     if (parts[0] === "portal") return await handlePortalRoutes(db, req, res, parts.slice(1), method);
     if (parts[0] === "classroom") return await handleClassroomRoutes(db, req, res, parts, method);
+    if (parts[0] === "clubs") return await handleClubRoutes(db, req, res, parts.slice(1), method);
     if (parts[0] === "meta-data") {
       return await handleAcademicRoutes(db, req, res, parts, method);
     }
