@@ -359,3 +359,43 @@ At bottom it should display
 total
 Percentage                                                                                                        Once a class tecaher is logging in only she can see her class details
 If a subject teachee is logged in only her subjects should display in all options
+
+
+this is a project created by using reactjs and mysql hosted in vercel and tidb. it is already configured and running properly. this is a college erp app that stores student data, staff data and maintain attendance, activites exams of all students . thi is a role based system and it is based on multiple organization with muliple instiyue in same app. based on institution and organization id all data stores and retrives. 
+
+In App Settings -> List out all semesters as Course, Year, Semster, Manage Subjects. While clicking on magnage subjects it should load a new page by keeping Academic Year (Drop down from academic year),
+and all subjects with check box as Subject Code, Subject Name, Regulation and once saved it should allocate those subjects to that semester for that academic year.
+
+In App Settings -> List out all staffs in staff list as Staff Id, Staff Name, Department, Manage Subjects. while clicking on manage subjects it should take to a page that loads all subjects at a ne w page (of  selected academic year drop down at top) as  Course - Degree - Year - Semester,  Subject Code, Subject Name, Regulation,  once selected those staff should assign to that subjects
+
+In App Settings -> Staff Semester Allocation keep a academic year drop down at top, based on the academic year selected list out all semsester as Course - Degree - Year - Semester, Manage Incharge, Manage Palcement Cordinator while clicking on Manage Incharge i should list out all staff list and one staff will be selected, while clicking on Manage Palcement Cordinator  i should list out all staff list and one staff will be selected
+
+
+
+
+
+Subject Semester allocation page is not displaying in any menus (In App Settings -> List out all staffs in staff list as Staff Id, Staff Name, Department, Manage Subjects. while clicking on manage subjects it should take to a page that loads all subjects at a ne w page (of  selected academic year drop down at top) as  Course - Degree - Year - Semester,  Subject Code, Subject Name, Regulation,  once selected those staff should assign to that subjects)
+
+In academic year keep a option is Current academic year. 
+
+In Attendance Entry Screen it should list out all semester as cards  based on the academic year selected as Course -> Degree -> Year -> Semester. it should load the student data as Student ID, Name, Attendance (Present / Absent / OD - Toggle Button) and a date filter at top. by default for all students it should mark present. and at bottom keep a submit button to save the attendance. Once attendance is marked it should display at students page. 
+
+at Staff portal-> Student Attendance same as attendance entry page it should load as cards and same flow but cards that is mapped as subject for that staff only should load.
+
+at student portal -> My Attendance page the attendance is viewing as list table. Need to display that as Calendar.
+
+at staff portal -> My Attendance page the attendance is viewing as list table. Need to display that as Calendar.
+
+at top keep a notification icon that display all notification. if a student is marked as absent it should send notification to parent id that theri children is absent. and same for teachers, once there attendance is marked as absent it should send a notification
+
+In Student attendance view, display cards like attendance entry screen while selecting the card it will display the student list with monthly
+attendance view at month filter at top only displaying month at current academic year.
+
+in attendance monthly view, display cards like attendance entry screen while selecting the card it will display the student id, student name, month (from academic year staring month to end month), for each month total days, present, absent,od,  at end total working days present, absent, od, percentage (present + od / total * 100)
+
+
+In Staff attendance ->  attendance view,  display the staff  list  as Staff id , Staff name Day of that month, with marked as present , absent, od at end keep total, present, absent, od count. 
+
+in staff attendance -> attendance monthly view, display cards like attendance entry screen while selecting the card it will display the student id, student name, month (from academic year staring month to end month), for each month total days, present, absent,od,  at end total working days present, absent, od, percentage (present + od / total * 100)
+
+

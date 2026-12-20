@@ -77,6 +77,63 @@ test("department creation rejects unsupported types before inserting", async () 
   assert.equal(inserted, false);
 });
 
+test("setting an academic year as current is transactional and unsets the prior selection", async () => {
+  const operations = [];
+  const db = authorizedDb(() => { throw new Error("Academic year update should use its transaction."); });
+  db.getConnection = async () => ({
+    async beginTransaction() { operations.push("begin"); },
+    async execute(sql, params) {
+      operations.push({ sql, params });
+      return sql.startsWith("INSERT") ? [{ insertId: 18 }] : [{ affectedRows: 1 }];
+    },
+    async commit() { operations.push("commit"); },
+    async rollback() { operations.push("rollback"); },
+    release() {},
+  });
+  const res = response();
+  await handleAcademicRoutes(
+    db,
+    {
+      ...request({
+        code: "2025-26", name: "2025-26", start_date: "2025-06-01", end_date: "2026-05-31",
+        is_active: true, is_current: true,
+      }),
+      method: "POST",
+    },
+    res,
+    ["academic-years"],
+    "POST",
+  );
+  assert.equal(res.statusCode, 201);
+  assert.equal(operations[0], "begin");
+  assert.match(operations[1].sql, /UPDATE academic_years SET is_current = FALSE WHERE college_id = \?/);
+  assert.match(operations[2].sql, /INSERT INTO academic_years/);
+  assert.equal(operations[3], "commit");
+});
+
+test("the current academic year cannot be cleared without selecting a replacement", async () => {
+  const db = authorizedDb((sql) => {
+    if (sql.includes("SELECT is_current FROM academic_years")) return [[{ is_current: 1 }]];
+    throw new Error(`Unexpected SQL: ${sql}`);
+  });
+  await assert.rejects(
+    handleAcademicRoutes(
+      db,
+      {
+        ...request({
+          code: "2025-26", name: "2025-26", start_date: "2025-06-01", end_date: "2026-05-31",
+          is_active: true, is_current: false,
+        }),
+        method: "PUT",
+      },
+      response(),
+      ["academic-years", "18"],
+      "PUT",
+    ),
+    (error) => error.status === 400,
+  );
+});
+
 test("master data lists seed all requested dropdown definitions for the college", async () => {
   const inserted = [];
   const db = authorizedDb((sql, params) => {

@@ -17,6 +17,7 @@ import { handleTimetableRoutes } from "../lib/timetable.js";
 import { handleAcademicRoutes } from "../lib/academic.js";
 import { handleAllocationRoutes } from "../lib/allocations.js";
 import { handleAttendanceRoutes } from "../lib/attendance.js";
+import { handleNotificationRoutes } from "../lib/notifications.js";
 import { handleExamRoutes } from "../lib/exams.js";
 import { handlePortalRoutes } from "../lib/portal.js";
 
@@ -534,6 +535,7 @@ export default async function handler(req, res) {
       return await handleAcademicRoutes(db, req, res, parts.slice(1), method);
     }
     if (parts[0] === "attendance") return await handleAttendanceRoutes(db, req, res, parts.slice(1), method);
+    if (parts[0] === "notifications") return await handleNotificationRoutes(db, req, res, parts.slice(1), method);
     if (parts[0] === "exams") return await handleExamRoutes(db, req, res, parts.slice(1), method);
     if (parts[0] === "portal") return await handlePortalRoutes(db, req, res, parts.slice(1), method);
     if (parts[0] === "meta-data") {

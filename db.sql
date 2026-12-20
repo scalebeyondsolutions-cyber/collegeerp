@@ -232,6 +232,7 @@ CREATE TABLE IF NOT EXISTS academic_years (
   start_date DATE NOT NULL,
   end_date DATE NOT NULL,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  is_current BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_academic_years_college_code (college_id, code),
   CONSTRAINT fk_academic_years_college FOREIGN KEY (college_id) REFERENCES colleges(id)
@@ -626,6 +627,20 @@ CREATE TABLE IF NOT EXISTS staff_attendance (
   CONSTRAINT fk_staff_attendance_marker FOREIGN KEY (marked_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS notifications (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NOT NULL,
+  recipient_user_id BIGINT UNSIGNED NOT NULL,
+  notification_type VARCHAR(40) NOT NULL,
+  title VARCHAR(160) NOT NULL,
+  message VARCHAR(1000) NOT NULL,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY ix_notifications_recipient (college_id, recipient_user_id, is_read, created_at),
+  CONSTRAINT fk_notifications_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE CASCADE,
+  CONSTRAINT fk_notifications_user FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS grading_systems (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   college_id BIGINT UNSIGNED NOT NULL,
@@ -829,7 +844,7 @@ JOIN (
   UNION ALL SELECT 'time-table', 'Time Table', 'time-table-entry', 20
   UNION ALL SELECT 'time-table', 'View Time Table', 'view-time-table', 30
   UNION ALL SELECT 'time-table', 'Staff Time Table', 'staff-time-table', 40
-  UNION ALL SELECT 'semester-management', 'Semester Subject Allocation', 'semester-subject-allocation', 10
+  UNION ALL SELECT 'app-settings', 'Semester Subject Allocation', 'semester-subject-allocation', 130
   UNION ALL SELECT 'semester-management', 'Student Management', 'student-management', 20
   UNION ALL SELECT 'lab-records', 'Lab Content', 'lab-content', 10
   UNION ALL SELECT 'lab-records', 'Student Lab Allocation', 'student-lab-allocation', 20

@@ -66,12 +66,15 @@ function ToggleStatus({ value, onChange }) {
 }
 
 function selectedGroupQuery(group) {
-  return new URLSearchParams({
+  const params = new URLSearchParams({
     academic_year_id: group.academic_year_id,
     semester_id: group.semester_id,
-    class_name: group.class_name,
-    section: group.section,
-  }).toString();
+  });
+  if (group.class_name && group.section) {
+    params.set("class_name", group.class_name);
+    params.set("section", group.section);
+  }
+  return params.toString();
 }
 
 function monthsBetween(start, end) {
@@ -84,6 +87,11 @@ function monthsBetween(start, end) {
     date.setUTCMonth(date.getUTCMonth() + 1);
   }
   return result;
+}
+
+function daysInMonth(value) {
+  const [year, month] = value.split("-").map(Number);
+  return Array.from({ length: new Date(Date.UTC(year, month, 0)).getUTCDate() }, (_, index) => `${value}-${String(index + 1).padStart(2, "0")}`);
 }
 
 function monthLabel(value) {
@@ -100,6 +108,12 @@ export function AllocationPage({ type }) {
   const data = useData(resource, "allocations");
   const staff = useData("academic/options/staff", "staff");
   const years = useData("academic/academic-years?options=1", "academic-years");
+  useEffect(() => {
+    if (!form.academic_year_id && years.rows.length) {
+      const current = years.rows.find((row) => row.is_current) || years.rows.find((row) => row.is_active) || years.rows[0];
+      setForm((value) => ({ ...value, academic_year_id: String(current.id) }));
+    }
+  }, [form.academic_year_id, years.rows]);
   const courses = useData("academic/courses?options=1", "courses");
   const degrees = useData(`academic/degrees?options=1${form.course_id ? `&course_id=${form.course_id}` : ""}`, "degrees");
   const courseYears = useData(`academic/years?options=1${form.course_id ? `&course_id=${form.course_id}` : ""}`, "years");
@@ -134,7 +148,7 @@ export function AllocationPage({ type }) {
         semester_id: Number(form.semester_id), subject_id: semesterType ? undefined : Number(form.subject_id),
         class_name: classValue, section: sectionValue,
       });
-      setForm({ staff_id: "", academic_year_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "", subject_id: "", class_name: "", section: "" });
+      setForm((current) => ({ ...current, staff_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "", subject_id: "", class_name: "", section: "" }));
       setClassValue("");
       setSectionValue("");
       await data.reload();
@@ -152,7 +166,7 @@ export function AllocationPage({ type }) {
     <form className="editor workflow-form" onSubmit={submit}>
       <div className="workflow-fields">
         <Select label="Staff" value={form.staff_id} onChange={(value) => update("staff_id", value)} required options={staff.rows.map((row) => ({ value: row.id, label: `${row.first_name} ${row.last_name} (${row.employee_no})` }))} />
-        <Select label="Academic Year" value={form.academic_year_id} onChange={(value) => update("academic_year_id", value)} required options={years.rows.map((row) => ({ value: row.id, label: row.name }))} />
+        <Select label="Academic Year" value={form.academic_year_id} onChange={(value) => update("academic_year_id", value)} required options={years.rows.map((row) => ({ value: row.id, label: `${row.name}${row.is_current ? " (Current)" : ""}` }))} />
         {semesterType && <>
           <Select label="Course" value={form.course_id} onChange={(value) => update("course_id", value, { degree_id: "", year_id: "", semester_id: "" })} required options={courses.rows.map((row) => ({ value: row.id, label: row.name }))} />
           <Select label="Degree" value={form.degree_id} onChange={(value) => update("degree_id", value, { year_id: "", semester_id: "" })} required options={degrees.rows.filter((row) => Number(row.course_id) === Number(form.course_id)).map((row) => ({ value: row.id, label: row.name }))} />
@@ -196,7 +210,7 @@ export function StaffSemesterAllocationPage() {
   );
   useEffect(() => {
     if (academicYearId || !years.rows.length) return;
-    const activeYear = years.rows.find((row) => row.is_active) || years.rows[0];
+    const activeYear = years.rows.find((row) => row.is_current) || years.rows.find((row) => row.is_active) || years.rows[0];
     setAcademicYearId(String(activeYear.id));
   }, [academicYearId, years.rows]);
 
@@ -231,7 +245,7 @@ export function StaffSemesterAllocationPage() {
     <Header eyebrow="APP SETTINGS" title="Staff Semester Allocation" description="Assign one incharge and one placement coordinator to each semester for an academic year." />
     <ErrorText>{error || years.error || staff.error || semesters.error}</ErrorText>
     <div className="workflow-filter">
-      <Select label="Academic Year" value={academicYearId} onChange={(value) => { setAcademicYearId(value); setEditing(null); setError(""); }} required options={years.rows.map((row) => ({ value: row.id, label: row.name }))} />
+      <Select label="Academic Year" value={academicYearId} onChange={(value) => { setAcademicYearId(value); setEditing(null); setError(""); }} required options={years.rows.map((row) => ({ value: row.id, label: `${row.name}${row.is_current ? " (Current)" : ""}` }))} />
     </div>
     {editing && <form className="editor workflow-form" onSubmit={save}>
       <div className="editor-title"><strong>{title}</strong><button type="button" className="icon-button" aria-label="Close assignment" onClick={() => setEditing(null)}>×</button></div>
@@ -259,18 +273,37 @@ export function StaffSemesterAllocationPage() {
   </>;
 }
 
-export function StudentAttendancePage({ view = "entry" }) {
+export function StudentAttendancePage({ view = "entry", staff = false }) {
   const [selected, setSelected] = useState(null);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [academicYearId, setAcademicYearId] = useState("");
   const [attendance, setAttendance] = useState({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const groups = useData(`attendance/student-groups?view=${view}`, "groups");
+  const years = useData("academic/academic-years?options=1", "academic-years");
+  useEffect(() => {
+    if (!academicYearId && years.rows.length) {
+      const current = years.rows.find((row) => row.is_current) || years.rows.find((row) => row.is_active) || years.rows[0];
+      setAcademicYearId(String(current.id));
+    }
+  }, [academicYearId, years.rows]);
+  const groupPath = staff ? "attendance/staff-student-groups" : "attendance/student-groups";
+  const entryPath = staff ? "attendance/staff-student-entry" : "attendance/student-entry";
+  const groups = useData(`${groupPath}?view=${view}&academic_year_id=${academicYearId}`, "groups", Boolean(academicYearId));
   const query = selected ? selectedGroupQuery(selected) : "";
-  const entry = useData(`attendance/student-entry?${query}&date=${date}`, "students", view === "entry" && Boolean(selected));
+  const entry = useData(`${entryPath}?${query}&date=${date}`, "students", view === "entry" && Boolean(selected));
   const detail = useData(`attendance/student-records?${query}&month=${month}`, "records", view === "view" && Boolean(selected));
   const report = useData(`attendance/student-report?${query}`, "rows", view === "report" && Boolean(selected));
+  useEffect(() => {
+    if (!selected) return;
+    const start = String(selected.start_date).slice(0, 10);
+    const end = String(selected.end_date).slice(0, 10);
+    if (date < start || date > end) setDate(start);
+    const minMonth = start.slice(0, 7);
+    const maxMonth = end.slice(0, 7);
+    if (month < minMonth || month > maxMonth) setMonth(minMonth);
+  }, [selected?.academic_year_id, selected?.semester_id, selected?.start_date, selected?.end_date]);
   useEffect(() => {
     if (view === "entry" && selected) setAttendance(Object.fromEntries(entry.rows.map((row) => [row.id, row.attendance_status || "Present"])));
   }, [entry.rows, selected, view]);
@@ -279,20 +312,20 @@ export function StudentAttendancePage({ view = "entry" }) {
     setBusy(true);
     setError("");
     try {
-      await send(`attendance/student-entry?${query}&date=${date}`, "POST", {
+      await send(`${entryPath}?${query}&date=${date}`, "POST", {
         attendance: entry.rows.map((row) => ({ student_id: row.id, status: attendance[row.id] || "Present" })),
       });
       setError("Attendance saved.");
     } catch (issue) { setError(issue.message); }
     finally { setBusy(false); }
   }
-  const title = view === "entry" ? "Student Attendance Entry" : view === "report" ? "Student Attendance Report" : "Student Attendance View";
+  const title = staff ? "Student Attendance" : view === "entry" ? "Student Attendance Entry" : view === "report" ? "Student Attendance Report" : "Student Attendance View";
   const groupsError = groups.error;
   if (selected) {
     if (view === "entry") return <>
-      <Header eyebrow="STUDENT ATTENDANCE" title={selected.label} description={`Class ${selected.class_name} · Section ${selected.section}`} action={<button className="button secondary" onClick={() => setSelected(null)}>Back to classes</button>} />
+      <Header eyebrow="STUDENT ATTENDANCE" title={selected.label} description="Attendance for all active students in this semester." action={<button className="button secondary" onClick={() => setSelected(null)}>Back to semesters</button>} />
       <div className="workflow-filter"><Input label="Attendance date" type="date" value={date} onChange={setDate} min={String(selected.start_date).slice(0, 10)} max={String(selected.end_date).slice(0, 10)} /></div>
-      <ErrorText>{error || entry.error}</ErrorText>
+      <ErrorText>{error || entry.error || years.error}</ErrorText>
       <div className="panel attendance-list">{entry.rows.map((student) => <article className="attendance-row" key={student.id}>
         <div className="attendance-person">{student.image_data_url ? <img src={student.image_data_url} alt="" /> : <span className="student-card-avatar">{(student.first_name || student.name).slice(0, 1)}</span>}<div><strong>{student.name}</strong><small>Student ID: {student.student_no}</small></div></div>
         <ToggleStatus value={attendance[student.id] || "Present"} onChange={(status) => updateStatus(student.id, status)} />
@@ -300,14 +333,23 @@ export function StudentAttendancePage({ view = "entry" }) {
       <div className="attendance-submit"><button className="button primary" disabled={busy || !entry.rows.length} onClick={save}>{busy ? "Saving…" : "Submit Attendance"}</button></div>
     </>;
     if (view === "view") return <>
-      <Header eyebrow="STUDENT ATTENDANCE" title={selected.label} description={`Monthly attendance · Class ${selected.class_name} · Section ${selected.section}`} action={<button className="button secondary" onClick={() => setSelected(null)}>Back to classes</button>} />
+      <Header eyebrow="STUDENT ATTENDANCE" title={selected.label} description={`Monthly attendance · Academic year ${selected.academic_year}`} action={<button className="button secondary" onClick={() => setSelected(null)}>Back to semesters</button>} />
       <div className="workflow-filter"><Input label="Month" type="month" value={month} min={String(selected.start_date).slice(0, 7)} max={String(selected.end_date).slice(0, 7)} onChange={setMonth} /></div>
       <ErrorText>{detail.error}</ErrorText>
-      <Table rows={detail.rows} empty="No attendance has been marked for this month." columns={[
-        { key: "student_no", label: "Student ID" }, { key: "name", label: "Student" },
-        { key: "attendance_date", label: "Date", render: (row) => row.attendance_date ? String(row.attendance_date).slice(0, 10) : "—" },
-        { key: "status", label: "Attendance" },
-      ]} />
+      {(() => {
+        const byStudent = new Map();
+        for (const record of detail.rows) {
+          const student = byStudent.get(record.student_id) || { ...record, present: 0, absent: 0, od: 0 };
+          if (record.status) student[record.status.toLowerCase()] += 1;
+          byStudent.set(record.student_id, student);
+        }
+        return <Table rows={[...byStudent.values()]} empty="No attendance has been marked for this month." columns={[
+          { key: "student_no", label: "Student ID" }, { key: "name", label: "Student" },
+          { key: "total_days", label: "Total Days", render: (row) => row.present + row.absent + row.od },
+          { key: "present", label: "Present" }, { key: "absent", label: "Absent" }, { key: "od", label: "OD" },
+          { key: "percentage", label: "Attendance %", render: (row) => `${(((row.present + row.od) / (row.present + row.absent + row.od)) * 100 || 0).toFixed(1)}%` },
+        ]} />;
+      })()}
     </>;
     const months = monthsBetween(selected.start_date, selected.end_date);
     const rowsByStudent = new Map();
@@ -317,20 +359,27 @@ export function StudentAttendancePage({ view = "entry" }) {
       rowsByStudent.set(row.student_id, current);
     }
     return <>
-      <Header eyebrow="STUDENT ATTENDANCE" title={selected.label} description={`Marked-day summary · Academic year ${selected.academic_year}`} action={<button className="button secondary" onClick={() => setSelected(null)}>Back to classes</button>} />
+      <Header eyebrow="STUDENT ATTENDANCE" title={selected.label} description={`Annual monthly summary · Academic year ${selected.academic_year}`} action={<button className="button secondary" onClick={() => setSelected(null)}>Back to semesters</button>} />
       <ErrorText>{report.error}</ErrorText>
-      <div className="table-wrap panel attendance-report"><table><thead><tr><th>Student ID</th><th>Student</th>{months.map((value) => <th key={value}>{monthLabel(value)}</th>)}</tr></thead><tbody>
-        {[...rowsByStudent.values()].map((row) => <tr key={row.student_id}><td>{row.student_no}</td><td>{row.name}</td>{months.map((value) => {
+      <div className="table-wrap panel attendance-report"><table><thead><tr><th>Student ID</th><th>Student</th>{months.map((value) => <th key={value}>{monthLabel(value)}</th>)}<th>Total Days</th><th>Present</th><th>Absent</th><th>OD</th><th>Percentage</th></tr></thead><tbody>
+        {[...rowsByStudent.values()].map((row) => {
+          const total = months.reduce((sum, value) => {
+            const item = row.months[value];
+            return { days: sum.days + Number(item?.total_days || 0), present: sum.present + Number(item?.present || 0), absent: sum.absent + Number(item?.absent || 0), od: sum.od + Number(item?.od || 0) };
+          }, { days: 0, present: 0, absent: 0, od: 0 });
+          return <tr key={row.student_id}><td>{row.student_no}</td><td>{row.name}</td>{months.map((value) => {
           const item = row.months[value];
           return <td key={value}>{item ? `Days ${item.total_days} · P ${item.present} · A ${item.absent} · OD ${item.od}` : "Days 0 · P 0 · A 0 · OD 0"}</td>;
-        })}</tr>)}
+          })}<td>{total.days}</td><td>{total.present}</td><td>{total.absent}</td><td>{total.od}</td><td>{total.days ? `${(((total.present + total.od) / total.days) * 100).toFixed(1)}%` : "0.0%"}</td></tr>;
+        })}
       </tbody></table></div>
     </>;
   }
   return <>
-    <Header eyebrow="ATTENDANCE" title={title} description={view === "entry" ? "Choose a semester, class, and section to mark daily attendance." : view === "report" ? "Monthly totals include only days with marked attendance." : "Choose a class to review daily attendance for a month."} />
-    <ErrorText>{groupsError}</ErrorText>
-    <Cards rows={groups.rows} onSelect={setSelected} />
+    <Header eyebrow="ATTENDANCE" title={title} description={view === "entry" ? "Choose a semester to mark daily attendance." : view === "report" ? "Review monthly totals for the selected academic year." : "Choose a semester to review attendance for a month."} />
+    <div className="workflow-filter"><Select label="Academic Year" value={academicYearId} onChange={(value) => { setSelected(null); setAcademicYearId(value); }} options={years.rows.map((row) => ({ value: row.id, label: `${row.name}${row.is_current ? " (Current)" : ""}` }))} /></div>
+    <ErrorText>{groupsError || years.error}</ErrorText>
+    <Cards rows={groups.rows} onSelect={setSelected} secondary={(row) => `${row.student_count} students`} />
   </>;
 }
 
@@ -345,17 +394,21 @@ export function StaffAttendancePage({ view = "entry" }) {
   const entry = useData(`attendance/staff-entry?date=${date}`, "staff", view === "entry");
   const staffCards = useData(`attendance/staff-groups?view=${view}`, "staff", view !== "entry");
   const years = useData("academic/academic-years?options=1", "academic-years", view === "report" || view === "view");
-  const activeYear = years.rows.find((row) => row.is_active) || years.rows[0];
+  const defaultYear = years.rows.find((row) => row.is_current) || years.rows.find((row) => row.is_active) || years.rows[0];
   useEffect(() => {
-    if (view !== "view" || !activeYear) return;
+    if (view !== "entry" && !yearId && defaultYear) setYearId(String(defaultYear.id));
+  }, [view, yearId, defaultYear?.id]);
+  const activeYear = years.rows.find((row) => String(row.id) === yearId) || defaultYear;
+  useEffect(() => {
+    if (!activeYear) return;
     const minMonth = String(activeYear.start_date).slice(0, 7);
     const maxMonth = String(activeYear.end_date).slice(0, 7);
     if (month < minMonth || month > maxMonth) setMonth(minMonth);
-  }, [view, activeYear?.id, activeYear?.start_date, activeYear?.end_date, month]);
+  }, [activeYear?.id, activeYear?.start_date, activeYear?.end_date, month]);
   const detail = useData(
-    `attendance/staff-records?staff_id=${selectedStaff?.id || ""}&month=${month}&academic_year_id=${activeYear?.id || ""}`,
+    `attendance/staff-records?month=${month}&academic_year_id=${activeYear?.id || ""}`,
     "records",
-    view === "view" && Boolean(selectedStaff && activeYear),
+    view === "view" && Boolean(activeYear),
   );
   const report = useData(
     `attendance/staff-report?academic_year_id=${yearId}&staff_id=${selectedStaff?.id || ""}`,
@@ -396,30 +449,50 @@ export function StaffAttendancePage({ view = "entry" }) {
   if (view === "report" && selectedStaff) {
     const months = monthsBetween(report.extra.start_date, report.extra.end_date);
     const map = new Map(report.rows.map((row) => [row.month, row]));
+    const annual = months.reduce((sum, monthValue) => {
+      const row = map.get(monthValue) || {};
+      for (const field of ["total_days", "present", "absent", "od", "full_days", "half_days", "late_attendance", "early_attendance"]) {
+        sum[field] += Number(row[field] || 0);
+      }
+      return sum;
+    }, { total_days: 0, present: 0, absent: 0, od: 0, full_days: 0, half_days: 0, late_attendance: 0, early_attendance: 0 });
     return <>
       <Header eyebrow="STAFF ATTENDANCE" title={`${selectedStaff.first_name} ${selectedStaff.last_name}`} description={`Attendance report · Academic year ${years.rows.find((row) => Number(row.id) === Number(yearId))?.name || ""}`} action={<button className="button secondary" onClick={() => setSelectedStaff(null)}>Back to staff</button>} />
       <ErrorText>{report.error}</ErrorText>
-      <div className="table-wrap panel attendance-report"><table><thead><tr><th>Month</th><th>Present</th><th>Absent</th><th>OD</th><th>Full Day</th><th>Half Day</th><th>Late Attendance</th><th>Early Attendance</th></tr></thead><tbody>{months.map((monthValue) => {
+      <div className="table-wrap panel attendance-report"><table><thead><tr><th>Month</th><th>Total Days</th><th>Present</th><th>Absent</th><th>OD</th><th>Percentage</th><th>Full Day</th><th>Half Day</th><th>Late Attendance</th><th>Early Attendance</th></tr></thead><tbody>{months.map((monthValue) => {
         const row = map.get(monthValue) || {};
-        return <tr key={monthValue}><td>{monthLabel(monthValue)}</td><td>{row.present || 0}</td><td>{row.absent || 0}</td><td>{row.od || 0}</td><td>{row.full_days || 0}</td><td>{row.half_days || 0}</td><td>{row.late_attendance || 0}</td><td>{row.early_attendance || 0}</td></tr>;
-      })}</tbody></table></div>
+        const total = Number(row.total_days || 0);
+        return <tr key={monthValue}><td>{monthLabel(monthValue)}</td><td>{total}</td><td>{row.present || 0}</td><td>{row.absent || 0}</td><td>{row.od || 0}</td><td>{total ? `${(((Number(row.present || 0) + Number(row.od || 0)) / total) * 100).toFixed(1)}%` : "0.0%"}</td><td>{row.full_days || 0}</td><td>{row.half_days || 0}</td><td>{row.late_attendance || 0}</td><td>{row.early_attendance || 0}</td></tr>;
+      })}<tr><th>Academic Year Total</th><th>{annual.total_days}</th><th>{annual.present}</th><th>{annual.absent}</th><th>{annual.od}</th><th>{annual.total_days ? `${(((annual.present + annual.od) / annual.total_days) * 100).toFixed(1)}%` : "0.0%"}</th><th>{annual.full_days}</th><th>{annual.half_days}</th><th>{annual.late_attendance}</th><th>{annual.early_attendance}</th></tr></tbody></table></div>
     </>;
   }
-  if (view === "view" && selectedStaff) return <>
-    <Header eyebrow="STAFF ATTENDANCE" title={`${selectedStaff.first_name} ${selectedStaff.last_name}`} description="Monthly attendance details." action={<button className="button secondary" onClick={() => setSelectedStaff(null)}>Back to staff</button>} />
-    <div className="workflow-filter"><Input label="Month" type="month" value={month} min={String(activeYear?.start_date || "").slice(0, 7)} max={String(activeYear?.end_date || "").slice(0, 7)} onChange={setMonth} /></div>
-    <ErrorText>{detail.error}</ErrorText>
-    <Table rows={detail.rows} columns={[
-      { key: "attendance_date", label: "Date", render: (row) => String(row.attendance_date).slice(0, 10) },
-      { key: "status", label: "Attendance" }, { key: "day_type", label: "Day Type" },
-      { key: "in_time", label: "In Time" }, { key: "out_time", label: "Out Time" },
-      { key: "is_late", label: "Late", render: (row) => row.is_late ? "Late Attendance" : "—" },
-      { key: "is_early", label: "Early", render: (row) => row.is_early ? "Early Attendance" : "—" },
-    ]} />
-  </>;
+  if (view === "view") {
+    const days = daysInMonth(month);
+    const recordsByStaff = new Map();
+    for (const record of detail.rows) {
+      if (!record.attendance_date) continue;
+      const key = Number(record.id);
+      const existing = recordsByStaff.get(key) || { ...record, days: {}, present: 0, absent: 0, od: 0 };
+      existing.days[String(record.attendance_date).slice(0, 10)] = record.status;
+      if (record.status) existing[record.status.toLowerCase()] += 1;
+      recordsByStaff.set(key, existing);
+    }
+    const rows = staffCards.rows.map((staffMember) => {
+      const attendanceRow = recordsByStaff.get(Number(staffMember.id)) || { days: {}, present: 0, absent: 0, od: 0 };
+      return { ...staffMember, ...attendanceRow };
+    });
+    return <>
+      <Header eyebrow="STAFF ATTENDANCE" title="Attendance View" description="Daily attendance status and monthly totals for all active staff." />
+      <div className="workflow-filter"><Select label="Academic Year" value={String(activeYear?.id || "")} onChange={(value) => { const selectedYear = years.rows.find((row) => String(row.id) === value); if (selectedYear) setMonth(String(selectedYear.start_date).slice(0, 7)); setYearId(value); }} options={years.rows.map((row) => ({ value: row.id, label: `${row.name}${row.is_current ? " (Current)" : ""}` }))} /><Input label="Month" type="month" value={month} min={String(activeYear?.start_date || "").slice(0, 7)} max={String(activeYear?.end_date || "").slice(0, 7)} onChange={setMonth} /></div>
+      <ErrorText>{detail.error || staffCards.error || years.error}</ErrorText>
+      <div className="table-wrap panel attendance-report"><table><thead><tr><th>Staff ID</th><th>Staff Name</th>{days.map((day) => <th key={day}>{Number(day.slice(-2))}</th>)}<th>Total</th><th>Present</th><th>Absent</th><th>OD</th></tr></thead><tbody>
+        {rows.map((row) => <tr key={row.id}><td>{row.employee_no}</td><td>{row.first_name} {row.last_name}</td>{days.map((day) => <td key={day}>{row.days[day] || "—"}</td>)}<td>{row.present + row.absent + row.od}</td><td>{row.present}</td><td>{row.absent}</td><td>{row.od}</td></tr>)}
+      </tbody></table></div>
+    </>;
+  }
   return <>
-    <Header eyebrow="STAFF ATTENDANCE" title={view === "report" ? "Attendance Report" : "Attendance View"} description={view === "report" ? "Review marked-day totals for the selected academic year." : "Choose a staff member to review monthly attendance."} />
-    {view === "report" && <div className="workflow-filter"><Select label="Academic Year" value={yearId} onChange={(value) => { setYearId(value); setSelectedStaff(null); }} options={years.rows.map((row) => ({ value: row.id, label: row.name }))} /></div>}
+    <Header eyebrow="STAFF ATTENDANCE" title="Attendance Report" description="Review monthly totals and yearly attendance percentage for the selected academic year." />
+    {view === "report" && <div className="workflow-filter"><Select label="Academic Year" value={yearId} onChange={(value) => { setYearId(value); setSelectedStaff(null); }} options={years.rows.map((row) => ({ value: row.id, label: `${row.name}${row.is_current ? " (Current)" : ""}` }))} /></div>}
     <ErrorText>{staffCards.error || years.error}</ErrorText>
     <Cards rows={staffCards.rows} onSelect={setSelectedStaff} secondary={(row) => `${row.employee_no} · ${row.department_name || "No department"} · ${row.designation_name || "No designation"}`} />
   </>;
@@ -428,14 +501,25 @@ export function StaffAttendancePage({ view = "entry" }) {
 export function MyAttendancePage({ staff = false }) {
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const data = useData(`attendance/my-${staff ? "staff" : "student"}?month=${month}`, "days");
+  const daysByDate = new Map(data.rows.map((row) => [row.date, row]));
+  const [year, monthNumber] = month.split("-").map(Number);
+  const offset = new Date(Date.UTC(year, monthNumber - 1, 1)).getUTCDay();
+  const dayCount = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  const calendarDays = [...Array(offset).fill(null), ...Array.from({ length: dayCount }, (_, index) => {
+    const date = `${month}-${String(index + 1).padStart(2, "0")}`;
+    return { day: index + 1, ...(daysByDate.get(date) || { date, attendance: "-" }) };
+  })];
   return <>
     <Header eyebrow={staff ? "STAFF PORTAL" : "STUDENT PORTAL"} title="My Attendance" description="Attendance and holidays for the selected month." />
     <div className="workflow-filter"><Input label="Month" type="month" value={month} onChange={setMonth} /></div>
     <ErrorText>{data.error}</ErrorText>
-    <Table rows={data.rows} columns={[
-      { key: "date", label: "Date" }, { key: "attendance", label: "Attendance" },
-      ...(staff ? [{ key: "remarks", label: "Remarks" }] : [{ key: "description", label: "Holiday" }]),
-    ]} />
+    <section className="panel attendance-calendar">
+      {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <strong className="calendar-weekday" key={day}>{day}</strong>)}
+      {calendarDays.map((item, index) => item ? <article className={`calendar-day ${item.attendance.toLowerCase().replaceAll(" ", "-")}`} key={item.date}>
+        <strong>{item.day}</strong><span>{item.attendance}</span>
+        {(item.remarks || item.description) && <small>{item.remarks || item.description}</small>}
+      </article> : <div className="calendar-day empty" key={`empty-${index}`} />)}
+    </section>
   </>;
 }
 

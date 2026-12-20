@@ -432,7 +432,7 @@ const CATALOG_CONFIG = {
   degrees: { title: "Degrees", description: "Maintain degrees offered for each course.", columns: [["name", "Degree"], ["course_name", "Course"], ["is_active", "Status"]] },
   years: { title: "Year", description: "Configure years for course degrees.", columns: [["name", "Year"], ["course_name", "Course"], ["degree_name", "Degree"], ["is_active", "Status"]] },
   semesters: { title: "Semester", description: "Configure semesters for each course year.", columns: [["course_name", "Course"], ["degree_name", "Degree"], ["year_name", "Year"], ["name", "Semester"], ["is_active", "Status"]] },
-  "academic-years": { title: "Academic Year", description: "Set academic year dates and active status.", columns: [["code", "Code"], ["name", "Academic Year"], ["start_date", "Start Date"], ["end_date", "End Date"], ["is_active", "Is Active"]] },
+  "academic-years": { title: "Academic Year", description: "Choose one current academic year; it is the default across attendance and allocation screens.", columns: [["code", "Code"], ["name", "Academic Year"], ["start_date", "Start Date"], ["end_date", "End Date"], ["is_current", "Current"], ["is_active", "Is Active"]] },
   "academic-batches": { title: "Academic Batch", description: "Manage academic batches.", columns: [["code", "Code"], ["name", "Academic Batch"], ["is_active", "Is Active"]] },
   regulations: { title: "Regulation", description: "Manage academic regulations.", columns: [["code", "Code"], ["name", "Regulation"], ["is_active", "Is Active"]] },
   holidays: { title: "Holidays", description: "Manage college holidays.", columns: [["code", "Code"], ["name", "Holiday"], ["holiday_date", "Date"], ["is_active", "Is Active"]] },
@@ -452,7 +452,7 @@ function SemesterSubjectsPage({ semester, onBack }) {
   );
   useEffect(() => {
     if (academicYearId || !years.rows.length) return;
-    const activeYear = years.rows.find((row) => row.is_active) || years.rows[0];
+    const activeYear = years.rows.find((row) => row.is_current) || years.rows.find((row) => row.is_active) || years.rows[0];
     setAcademicYearId(String(activeYear.id));
   }, [academicYearId, years.rows]);
   useEffect(() => {
@@ -477,7 +477,7 @@ function SemesterSubjectsPage({ semester, onBack }) {
     <PageHeader eyebrow="APP SETTINGS" title="Manage Semester Subjects" description={`${semester.course_name} · ${semester.degree_name} · ${semester.year_name} · ${semester.name}`} action={<button className="button secondary" onClick={onBack}>Back to semesters</button>} />
     <ErrorMessage>{error || years.error || subjects.error}</ErrorMessage>
     <div className="workflow-filter">
-      <SelectField label="Academic Year" value={academicYearId} onChange={(value) => { setAcademicYearId(value); setError(""); }} options={years.rows.map((row) => ({ value: row.id, label: row.name }))} required />
+      <SelectField label="Academic Year" value={academicYearId} onChange={(value) => { setAcademicYearId(value); setError(""); }} options={years.rows.map((row) => ({ value: row.id, label: `${row.name}${row.is_current ? " (Current)" : ""}` }))} required />
     </div>
     <form onSubmit={save}>
       <section className="panel">
@@ -517,7 +517,7 @@ function StaffSubjectsPage({ staffMember, onBack }) {
   );
   useEffect(() => {
     if (academicYearId || !years.rows.length) return;
-    const activeYear = years.rows.find((row) => row.is_active) || years.rows[0];
+    const activeYear = years.rows.find((row) => row.is_current) || years.rows.find((row) => row.is_active) || years.rows[0];
     setAcademicYearId(String(activeYear.id));
   }, [academicYearId, years.rows]);
   useEffect(() => {
@@ -556,7 +556,7 @@ function StaffSubjectsPage({ staffMember, onBack }) {
     <PageHeader eyebrow="APP SETTINGS · STAFF" title="Manage Staff Subjects" description={`Assign semester subjects to ${name} (${staffMember.employee_no}).`} action={<button className="button secondary" onClick={onBack}>Back to staff</button>} />
     <ErrorMessage>{error || years.error || subjects.error}</ErrorMessage>
     <div className="workflow-filter">
-      <SelectField label="Academic Year" value={academicYearId} onChange={(value) => { setAcademicYearId(value); setError(""); }} options={years.rows.map((row) => ({ value: row.id, label: row.name }))} required />
+      <SelectField label="Academic Year" value={academicYearId} onChange={(value) => { setAcademicYearId(value); setError(""); }} options={years.rows.map((row) => ({ value: row.id, label: `${row.name}${row.is_current ? " (Current)" : ""}` }))} required />
     </div>
     <form onSubmit={save}>
       <section className="panel">
@@ -648,7 +648,7 @@ function CatalogPage({ resource }) {
       : resource === "degrees" ? { name: "", course_id: "", is_active: true }
       : resource === "years" ? { name: "", course_id: "", degree_id: "", is_active: true }
       : resource === "semesters" ? { name: "", course_id: "", degree_id: "", year_id: "", is_active: true }
-      : resource === "academic-years" ? { code: "", name: "", start_date: "", end_date: "", is_active: true }
+      : resource === "academic-years" ? { code: "", name: "", start_date: "", end_date: "", is_active: true, is_current: false }
       : resource === "holidays" ? { code: "", name: "", holiday_date: "", is_active: true }
       : resource === "subjects" ? { code: "", name: "", subject_type_id: "", regulation_id: "", syllabus: "", is_active: true }
       : { code: "", name: "", is_active: true };
@@ -687,7 +687,7 @@ function CatalogPage({ resource }) {
   const academicDepartments = departments.rows.filter((department) => department.type === "Academic");
   const columns = config.columns.map(([key, label]) => ({
     key, label,
-    render: key === "is_active" ? (row) => <span className={`status ${row.is_active ? "active" : "inactive"}`}>{row.is_active ? "Active" : "Inactive"}</span> : undefined,
+    render: key === "is_active" || key === "is_current" ? (row) => <span className={`status ${row[key] ? "active" : "inactive"}`}>{row[key] ? "Yes" : "No"}</span> : undefined,
   }));
   if (resource === "semesters" && managingSemester) {
     return <SemesterSubjectsPage semester={managingSemester} onBack={() => setManagingSemester(null)} />;
@@ -735,6 +735,7 @@ function CatalogPage({ resource }) {
           {textField("code", "Code", "text", true)}
           {textField("name", resource === "academic-years" ? "Academic Year" : resource === "academic-batches" ? "Academic Batch" : resource === "regulations" ? "Regulation" : "Holiday", "text", true)}
           {resource === "academic-years" && <>{textField("start_date", "Start Date", "date", true)}{textField("end_date", "End Date", "date", true)}</>}
+          {resource === "academic-years" && <label className="check-row"><input type="checkbox" checked={Boolean(form.is_current)} onChange={(event) => setForm({ ...form, is_current: event.target.checked })} /><span>Current Academic Year (only one per college)</span></label>}
           {resource === "holidays" && textField("holiday_date", "Date", "date", true)}
         </>}
         {resource === "subjects" && <>
@@ -1910,6 +1911,43 @@ function StudentPicker({ students, onSelect, title = "Choose a student" }) {
   </>;
 }
 
+function NotificationBell({ enabled }) {
+  const [open, setOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unread, setUnread] = useState(0);
+  const [error, setError] = useState("");
+  const refresh = useCallback(async () => {
+    if (!enabled) return;
+    try {
+      const result = await api("notifications");
+      setNotifications(result.notifications || []);
+      setUnread(Number(result.unread_count) || 0);
+      setError("");
+    } catch (issue) { setError(issue.message); }
+  }, [enabled]);
+  useEffect(() => { refresh(); }, [refresh]);
+  async function markRead(id) {
+    try {
+      await send("notifications/read", "POST", id ? { notification_id: id } : {});
+      await refresh();
+    } catch (issue) { setError(issue.message); }
+  }
+  if (!enabled) return null;
+  return <div className="notification-center">
+    <button className="notification-bell" type="button" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`} onClick={() => { setOpen((value) => !value); if (!open) refresh(); }}>
+      <span aria-hidden="true">🔔</span>{unread > 0 && <small>{unread > 99 ? "99+" : unread}</small>}
+    </button>
+    {open && <section className="notification-panel" aria-label="Notifications">
+      <header><strong>Notifications</strong><button className="text-button" type="button" onClick={() => markRead(null)}>Mark all read</button></header>
+      {error && <p className="notification-error">{error}</p>}
+      {!notifications.length ? <p className="notification-empty">You’re all caught up.</p> : notifications.map((item) => <article key={item.id} className={`notification-item ${item.is_read ? "" : "unread"}`}>
+        <div><strong>{item.title}</strong><p>{item.message}</p><small>{new Date(item.created_at).toLocaleString()}</small></div>
+        {!item.is_read && <button className="text-button" type="button" onClick={() => markRead(item.id)}>Mark read</button>}
+      </article>)}
+    </section>}
+  </div>;
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [menu, setMenu] = useState([]);
@@ -2038,11 +2076,14 @@ export default function App() {
   else if (activePage === "student-my-exam-timetable") content = <StudentExamsPage />;
   else if (activePage === "student-my-marksheet") content = <StudentMarksheetPage />;
   else if (activePage === "student-attendance-entry") content = <StudentAttendancePage view="entry" />;
-  else if (activePage === "student-attendance-view" || activePage === "student-attendance-monthly-view") content = <StudentAttendancePage view="view" />;
+  else if (activePage === "student-attendance-view") content = <StudentAttendancePage view="view" />;
+  else if (activePage === "student-attendance-monthly-view") content = <StudentAttendancePage view="report" />;
   else if (activePage === "student-attendance-report") content = <StudentAttendancePage view="report" />;
   else if (activePage === "staff-attendance-entry") content = <StaffAttendancePage view="entry" />;
   else if (activePage === "staff-attendance-view") content = <StaffAttendancePage view="view" />;
+  else if (activePage === "staff-attendance-monthly-view") content = <StaffAttendancePage view="report" />;
   else if (activePage === "staff-attendance-report") content = <StaffAttendancePage view="report" />;
+  else if (activePage === "staff-student-attendance") content = <StudentAttendancePage view="entry" staff />;
   else if (activePage === "staff-sem-allocation") content = <StaffSemesterAllocationPage />;
   else if (activePage === "staff-subject-allocation") content = <StaffSubjectDirectoryPage />;
   else if (activePage === "grading-systems") content = <GradingSystemsPage />;
@@ -2055,10 +2096,10 @@ export default function App() {
   else if (activePage === "student") content = <ProfilePage kind="students" onNavigate={navigate} />;
   else if (activePage === "view-students") content = <ViewStudentsPage />;
   else if (activePage === "add-student") content = <ProfilePage kind="students" addOnly onNavigate={navigate} />;
-  else if (["department", "course", "degree", "year", "semester", "academic-year", "academic-batch", "regulation", "holidays", "subjects"].includes(activePage)) {
+  else if (["department", "course", "degree", "year", "semester", "semester-subject-allocation", "academic-year", "academic-batch", "regulation", "holidays", "subjects"].includes(activePage)) {
     const resource = {
       department: "departments", course: "courses", degree: "degrees", year: "years",
-      semester: "semesters", "academic-year": "academic-years", "academic-batch": "academic-batches",
+      semester: "semesters", "semester-subject-allocation": "semesters", "academic-year": "academic-years", "academic-batch": "academic-batches",
       regulation: "regulations", holidays: "holidays", subjects: "subjects",
     }[activePage];
     content = <CatalogPage resource={resource} />;
@@ -2081,7 +2122,7 @@ export default function App() {
         <div className="sidebar-bottom"><span className="online-dot" /><span className="nav-label">Workspace connected</span></div>
       </aside>
       <main className="main-area">
-        <header className="topbar"><button className="sidebar-toggle" onClick={toggleSidebar} aria-label="Toggle sidebar">☰</button><div className="breadcrumb">CollegeERP <span>/</span> {selected?.name || (activePage === "student-selector" ? "Choose a student" : "Overview")}{activeStudent && <small className="active-student-label"> · {activeStudent.first_name || activeStudent.name} {activeStudent.last_name || ""}</small>}</div><div className="profile">{parentStudents.length > 0 && <button className="student-switch-button" onClick={switchStudent} title="Switch Students">⇄ <span>Switch Students</span></button>}<div className="avatar">{user.name.slice(0, 1).toUpperCase()}</div><div className="profile-copy"><strong>{user.name}</strong><span>{user.role_name}</span></div><button className="logout-button" onClick={logout}>Sign out</button></div></header>
+        <header className="topbar"><button className="sidebar-toggle" onClick={toggleSidebar} aria-label="Toggle sidebar">☰</button><div className="breadcrumb">CollegeERP <span>/</span> {selected?.name || (activePage === "student-selector" ? "Choose a student" : "Overview")}{activeStudent && <small className="active-student-label"> · {activeStudent.first_name || activeStudent.name} {activeStudent.last_name || ""}</small>}</div><div className="profile">{parentStudents.length > 0 && <button className="student-switch-button" onClick={switchStudent} title="Switch Students">⇄ <span>Switch Students</span></button>}<NotificationBell enabled={Boolean(user.college_id)} /><div className="avatar">{user.name.slice(0, 1).toUpperCase()}</div><div className="profile-copy"><strong>{user.name}</strong><span>{user.role_name}</span></div><button className="logout-button" onClick={logout}>Sign out</button></div></header>
         <div className="content-area">{content}</div>
         <footer className="app-footer">CollegeERP <span>·</span> Academic administration</footer>
       </main>

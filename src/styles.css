@@ -77,6 +77,29 @@ button { cursor: pointer; }
 .profile-copy { display: grid; gap: 3px; }
 .profile-copy strong { color: #293248; font-size: 11px; }
 .profile-copy span { color: #919bad; font-size: 9px; }
+.notification-center { position: relative; }
+.notification-bell { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: #53617b; background: #fff; font-size: 18px; }
+.notification-bell small { position: absolute; top: -5px; right: -7px; min-width: 16px; padding: 2px 4px; border-radius: 9px; color: #fff; background: #d84c4c; font-size: 8px; font-weight: 700; }
+.notification-panel { position: absolute; z-index: 40; top: 43px; right: 0; width: min(390px, calc(100vw - 24px)); max-height: 430px; overflow: auto; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: 0 14px 40px #17203324; }
+.notification-panel > header { display: flex; align-items: center; justify-content: space-between; padding: 5px 4px 10px; border-bottom: 1px solid var(--line); color: #293248; font-size: 12px; }
+.notification-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 5px; border-bottom: 1px solid #eff1f5; }
+.notification-item.unread { background: #f7f8ff; }
+.notification-item strong { color: #293248; font-size: 11px; }
+.notification-item p { margin: 5px 0; color: #59657a; font-size: 11px; line-height: 1.5; }
+.notification-item small, .notification-empty, .notification-error { color: #8791a3; font-size: 9px; }
+.notification-empty, .notification-error { padding: 15px 5px; }
+.notification-error { color: #bd3935; }
+.attendance-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; min-height: 0; padding: 1px; background: var(--line); }
+.calendar-weekday { padding: 12px 8px; color: #7d8799; background: #fafbfc; font-size: 10px; text-align: center; }
+.calendar-day { min-height: 92px; display: flex; flex-direction: column; gap: 7px; padding: 9px; background: #fff; color: #39445a; font-size: 10px; }
+.calendar-day > strong { font-size: 12px; }
+.calendar-day > span { width: fit-content; padding: 3px 6px; border-radius: 9px; background: #f0f2f6; color: #788397; }
+.calendar-day.present > span { color: #16835d; background: #e7f7f0; }
+.calendar-day.absent > span { color: #bd3935; background: #fff0ef; }
+.calendar-day.od > span { color: #9a6a13; background: #fff6df; }
+.calendar-day.holiday > span { color: #5268d3; background: #eff1ff; }
+.calendar-day > small { color: #8791a3; font-size: 9px; }
+.calendar-day.empty { background: #fafbfc; }
 .logout-button { margin-left: 12px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; color: #6f7a8e; background: #fff; font-size: 10px; }
 .logout-button:hover { color: #b34a48; border-color: #f0caca; }
 .menu-toggle { display: none; border: 0; background: none; color: #4d5870; font-size: 19px; }

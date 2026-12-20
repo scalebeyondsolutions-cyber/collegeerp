@@ -4,11 +4,14 @@ import test from "node:test";
 import { createSession } from "../lib/api.js";
 import { getTeacherScope } from "../lib/allocations.js";
 import { handleExamRoutes } from "../lib/exams.js";
+import { handleAttendanceRoutes } from "../lib/attendance.js";
+import { handleNotificationRoutes } from "../lib/notifications.js";
 import { getStudentForUser } from "../lib/portal.js";
 
 process.env.SESSION_SECRET = "test-session-secret-with-at-least-32-characters";
 const schema = await readFile(new URL("../database/schema.sql", import.meta.url), "utf8");
 const fullSchema = await readFile(new URL("../db.sql", import.meta.url), "utf8");
+const attendanceMigration = await readFile(new URL("../database/upgrade-attendance-notifications.sql", import.meta.url), "utf8");
 
 function response() {
   return {
@@ -79,11 +82,19 @@ test("schema includes the attendance, allocation, exam, and role landing-page ta
   ]) {
     assert.match(schema, new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\(`));
   }
+  assert.match(schema, /is_current BOOLEAN NOT NULL DEFAULT FALSE/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS notifications \(/);
   assert.match(schema, /landing_page_id BIGINT UNSIGNED NULL/);
 });
 
 test("root db.sql stays identical to the canonical fresh-install schema", () => {
   assert.equal(fullSchema, schema);
+});
+
+test("attendance migration updates the actual page ordering column and tolerates a partial run", () => {
+  assert.match(attendanceMigration, /ADD COLUMN IF NOT EXISTS is_current/);
+  assert.match(attendanceMigration, /sort_order = 130/);
+  assert.doesNotMatch(attendanceMigration, /sequence_order = 130/);
 });
 
 test("mark sheet listings only include published exams with section schedules", async () => {
@@ -120,4 +131,125 @@ test("mark sheet listings only include published exams with section schedules", 
   assert.equal(res.statusCode, 200);
   assert.match(listQuery, /e\.is_published = TRUE/);
   assert.match(listQuery, /JOIN exam_schedule_sections scheduled_section/);
+});
+
+test("notification listings and read updates are scoped to the signed-in user and college", async () => {
+  const token = createSession({ id: 21 });
+  const calls = [];
+  const db = {
+    async execute(sql, params) {
+      calls.push({ sql, params });
+      if (sql.includes("SELECT u.id, u.organization_id")) return [[{
+        id: 21, organization_id: 3, college_id: 4, username: "parent.demo",
+        name: "Parent", email: "parent@example.test", role_id: 5, is_active: 1,
+        must_change_password: 0, role_name: "Parent", is_system_admin: 0,
+      }]];
+      if (sql.includes("FROM notifications WHERE") && sql.includes("ORDER BY")) {
+        return [[{ id: 7, title: "Student absence", is_read: 0 }]];
+      }
+      if (sql.includes("COUNT(*) AS unread_count")) return [[{ unread_count: 1 }]];
+      if (sql.includes("UPDATE notifications")) return [{ affectedRows: 1 }];
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+  const getResponse = response();
+  await handleNotificationRoutes(
+    db,
+    { headers: { cookie: `collegeerp_session=${token}` }, url: "/api/notifications", method: "GET" },
+    getResponse,
+    [],
+    "GET",
+  );
+  assert.equal(getResponse.body.unread_count, 1);
+  assert.deepEqual(calls[1].params, [4, 21]);
+
+  const readResponse = response();
+  await handleNotificationRoutes(
+    db,
+    { headers: { cookie: `collegeerp_session=${token}` }, url: "/api/notifications/read", method: "POST", body: { notification_id: 7 } },
+    readResponse,
+    ["read"],
+    "POST",
+  );
+  const update = calls.find((call) => call.sql.includes("UPDATE notifications"));
+  assert.deepEqual(update.params, [7, 4, 21]);
+});
+
+test("student attendance cards aggregate each semester and honor the selected academic year", async () => {
+  const token = createSession({ id: 21 });
+  let groupQuery = "";
+  let groupParams = [];
+  const db = {
+    async execute(sql, params) {
+      if (sql.includes("SELECT u.id, u.organization_id")) return [[{
+        id: 21, organization_id: 3, college_id: 4, username: "admin.demo",
+        name: "College Administrator", email: "admin@example.test", role_id: 5,
+        is_active: 1, must_change_password: 0, role_name: "Administration",
+        is_system_admin: 0,
+      }]];
+      if (sql.includes("FROM roles_pages rp")) return [[{ allowed: 1 }]];
+      if (sql.includes("SELECT s.academic_year_id, ay.name AS academic_year")) {
+        groupQuery = sql;
+        groupParams = params;
+        return [[{
+          academic_year_id: 7, academic_year: "2025-26", start_date: "2025-06-01",
+          end_date: "2026-05-31", course_name: "BSc", degree_name: "Computer Science",
+          year_name: "Year 1", semester_name: "Semester 1", student_count: 24,
+        }]];
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+  const res = response();
+  await handleAttendanceRoutes(
+    db,
+    { headers: { cookie: `collegeerp_session=${token}` }, url: "/api/attendance/student-groups?academic_year_id=7", method: "GET" },
+    res,
+    ["student-groups"],
+    "GET",
+  );
+  assert.equal(res.body.groups[0].label, "BSc - Computer Science - Year 1 - Semester 1");
+  assert.deepEqual(groupParams, [4, 7]);
+  assert.match(groupQuery, /s\.academic_year_id = \?/);
+  assert.doesNotMatch(groupQuery, /GROUP BY[^]*s\.class_name/);
+});
+
+test("staff attendance month view can list the whole active staff roster without a staff filter", async () => {
+  const token = createSession({ id: 21 });
+  let rosterQuery = "";
+  const db = {
+    async execute(sql) {
+      if (sql.includes("SELECT u.id, u.organization_id")) return [[{
+        id: 21, organization_id: 3, college_id: 4, username: "admin.demo",
+        name: "College Administrator", email: "admin@example.test", role_id: 5,
+        is_active: 1, must_change_password: 0, role_name: "Administration",
+        is_system_admin: 0,
+      }]];
+      if (sql.includes("FROM roles_pages rp")) return [[{ allowed: 1 }]];
+      if (sql.includes("SELECT id, start_date, end_date FROM academic_years")) {
+        return [[{ id: 7, start_date: "2025-06-01", end_date: "2026-05-31" }]];
+      }
+      if (sql.includes("FROM staff st LEFT JOIN staff_attendance")) {
+        rosterQuery = sql;
+        return [[]];
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+  const res = response();
+  await handleAttendanceRoutes(
+    db,
+    {
+      headers: { cookie: `collegeerp_session=${token}` },
+      url: "/api/attendance/staff-records?month=2025-08&academic_year_id=7",
+      method: "GET",
+    },
+    res,
+    ["staff-records"],
+    "GET",
+  );
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.records, []);
+  assert.match(rosterQuery, /LEFT JOIN staff_attendance/);
+  assert.match(rosterQuery, /st\.is_active = TRUE/);
 });

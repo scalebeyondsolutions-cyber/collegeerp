@@ -8,7 +8,7 @@ For a brand-new database, run the root [`db.sql`](./db.sql) once. It is a standa
 
 For an existing/original installation, do not import `db.sql` as an upgrade. Back up the database and use the applicable one-time migrations: original schema → [`database/upgrade-existing.sql`](./database/upgrade-existing.sql), [`database/schema.sql`](./database/schema.sql), [`database/upgrade-academic-management.sql`](./database/upgrade-academic-management.sql), then [`database/upgrade-attendance-exams.sql`](./database/upgrade-attendance-exams.sql); if academic management is already installed, run `schema.sql` followed by `upgrade-attendance-exams.sql`. The migrations extend existing student/course records, add role landing-page support, and grant workflow pages to each college's `Administration` role while preserving custom role permissions. Do not run one-time migrations more than once.
 
-After the applicable migrations above, run [`database/upgrade-semester-assignments.sql`](./database/upgrade-semester-assignments.sql) once to enable semester subject mapping, staff subject assignments, and semester staff roles.
+After the applicable migrations above, run [`database/upgrade-semester-assignments.sql`](./database/upgrade-semester-assignments.sql) once to enable semester subject mapping, staff subject assignments, and semester staff roles. Run [`database/upgrade-attendance-notifications.sql`](./database/upgrade-attendance-notifications.sql) once to add the current academic year, move semester subject allocation into App Settings, and enable attendance notifications.
 
 Configure these environment variables in Vercel:
 
