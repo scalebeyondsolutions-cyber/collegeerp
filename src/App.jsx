@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Component, useCallback, useEffect, useMemo, useState } from "react";
 import { api, send, setActiveStudentContext } from "./api.js";
 import {
   AllocationPage,
@@ -26,6 +26,29 @@ import {
 
 function ErrorMessage({ children }) {
   return children ? <div className="alert" role="alert">{children}</div> : null;
+}
+
+class PageErrorBoundary extends Component {
+  state = { error: null };
+
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+
+  componentDidCatch(error, info) {
+    console.error("Page render failed", error, info);
+  }
+
+  render() {
+    if (this.state.error) {
+      return <section className="panel"><div className="alert" role="alert">
+        <strong>This page could not be displayed.</strong>
+        <p>{String(this.state.error.message || this.state.error)}</p>
+        <small>Open the browser console for details. You can use the menu to open another page.</small>
+      </div></section>;
+    }
+    return this.props.children;
+  }
 }
 
 function AuthScreen({ setup, onComplete }) {
@@ -1125,9 +1148,11 @@ function ProfilePage({ kind, addOnly = false, onNavigate }) {
     try {
       const method = editing?.id ? "PUT" : "POST";
       await send(editing?.id ? `${resource}/${editing.id}` : resource, method, form);
-      if (addOnly) onNavigate(isStaff ? "staffs" : "student");
-      else {
+      if (addOnly) {
+        onNavigate(isStaff ? "staffs" : "student");
+      } else {
         setEditing(null);
+        onNavigate(isStaff ? "staffs" : "student");
         await data.reload();
       }
     } catch (issue) { setFormError(issue.message); }
@@ -2394,7 +2419,7 @@ export default function App() {
   else if (activePage === "roles") content = <RolesPage />;
   else if (activePage === "users") content = <UsersPage currentUser={user} />;
   else if (activePage === "period-timings") content = <PeriodTimingsPage />;
-  else if (activePage === "time-table-entry") content = <TimeTableEntriesPage />;
+  else if (activePage === "time-table-entry") content = <TimetableEntriesPage />;
   else if (activePage === "view-time-table") content = <TimetableViewPage />;
   else if (activePage === "staff-time-table") content = <TimetableViewPage staff />;
   else if (activePage === "student-my-time-table") content = <PersonalTimetablePage staff={false} />;
@@ -2472,7 +2497,7 @@ export default function App() {
       </aside>
       <main className="main-area">
         <header className="topbar"><button className="sidebar-toggle" onClick={toggleSidebar} aria-label="Toggle sidebar">☰</button><div className="breadcrumb">CollegeERP <span>/</span> {selected?.name || (activePage === "student-selector" ? "Choose a student" : "Overview")}{activeStudent && <small className="active-student-label"> · {activeStudent.first_name || activeStudent.name} {activeStudent.last_name || ""}</small>}</div><div className="profile">{parentStudents.length > 0 && <button className="student-switch-button" onClick={switchStudent} title="Switch Students">⇄ <span>Switch Students</span></button>}<NotificationBell enabled={Boolean(user.college_id)} /><div className="avatar">{user.name.slice(0, 1).toUpperCase()}</div><div className="profile-copy"><strong>{user.name}</strong><span>{user.role_name}</span></div><button className="logout-button" onClick={logout}>Sign out</button></div></header>
-        <div className="content-area">{content}</div>
+        <div className="content-area"><PageErrorBoundary key={activePage}>{content}</PageErrorBoundary></div>
         <footer className="app-footer">CollegeERP <span>·</span> Academic administration</footer>
       </main>
     </div>

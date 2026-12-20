@@ -189,7 +189,8 @@ test("student assignment lists default to pending and expose completed items on 
     assert.equal(res.body.items[0].status, submissionStatus);
     const listQuery = calls.find(({ sql }) => sql.includes("FROM classroom_work_items w") && !sql.startsWith("SELECT COUNT"));
     assert.match(listQuery.sql, new RegExp(expectedClause.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-    assert.equal(listQuery.params.at(-2), 25);
-    assert.equal(listQuery.params.at(-1), 0);
+    assert.match(listQuery.sql, /LIMIT 25 OFFSET 0$/);
+    assert.doesNotMatch(listQuery.sql, /LIMIT \? OFFSET \?/);
+    assert.equal((listQuery.sql.match(/\?/g) || []).length, listQuery.params.length);
   }
 });

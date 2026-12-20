@@ -16,6 +16,8 @@ Run [`database/upgrade-timetable-workflow.sql`](./database/upgrade-timetable-wor
 
 Run [`database/upgrade-club-management.sql`](./database/upgrade-club-management.sql) once on existing installations to add clubs, coordinator assignments, memberships, activities and registrations, meeting attendance, achievements, supporting files, and their portal pages. Fresh installations using `db.sql` already include the club tables and pages.
 
+Run [`database/upgrade-certificate-pages.sql`](./database/upgrade-certificate-pages.sql) once on existing installations to add the Certificate module and its five navigation pages. Enable the module for the organization and college, then grant page access to the appropriate roles. These pages currently use the standard unconfigured-page view.
+
 Configure these environment variables in Vercel:
 
 - `DB_HOST`, `DB_PORT` (usually `4000`), `DB_USER`, `DB_PASSWORD`, `DB_NAME`

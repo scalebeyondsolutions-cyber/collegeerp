@@ -443,3 +443,45 @@ test("editing a student persists status and treats unchanged rows as successful 
   assert.equal(update.params[assignments.indexOf("status = ?")], "Inactive");
   assert.ok(calls.some(({ sql }) => sql === "SELECT id FROM students WHERE id = ? AND college_id = ?"));
 });
+
+test("duplicate profile IDs return a field-specific conflict instead of a login-account error", async () => {
+  const db = authorizedDb(() => []);
+  const connection = {
+    async beginTransaction() {},
+    async commit() {},
+    async rollback() {},
+    release() {},
+    async execute(sql) {
+      if (sql.includes("SELECT s.*") && sql.includes("FROM students s")) {
+        return [[{ id: 7, student_no: "STU-7", first_name: "Alex", last_name: "Student", status: "Active" }]];
+      }
+      if (sql.startsWith("UPDATE students SET")) {
+        throw Object.assign(new Error("Duplicate entry 'STU-7' for key 'uq_students_college_student_no'"), {
+          code: "ER_DUP_ENTRY",
+          sqlMessage: "Duplicate entry for key 'uq_students_college_student_no'",
+        });
+      }
+      throw new Error(`Unexpected connection SQL: ${sql}`);
+    },
+  };
+  db.getConnection = async () => connection;
+  const res = response();
+
+  await assert.rejects(
+    handleProfileRoutes(
+      db,
+      {
+        ...request({
+          student_no: "STU-7", first_name: "Alex", last_name: "Student", status: "Active",
+          is_parent_portal: false, is_student_portal: false, is_hostel: false, is_transport: false,
+        }),
+        method: "PUT",
+        url: "/api/academic/students/7",
+      },
+      res,
+      ["students", "7"],
+      "PUT",
+    ),
+    (error) => error.status === 409 && error.message === "Student ID is already assigned to another student.",
+  );
+});

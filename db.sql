@@ -1104,6 +1104,7 @@ INSERT IGNORE INTO modules (name, slug, sort_order) VALUES
   ('Staff Attendance', 'staff-attendance', 60),
   ('Activities', 'activities', 70),
   ('Club', 'club', 80),
+  ('Certificates', 'certificates', 85),
   ('Exams', 'exams', 90),
   ('Time Table', 'time-table', 100),
   ('Semester Management', 'semester-management', 110),
@@ -1155,6 +1156,11 @@ JOIN (
   UNION ALL SELECT 'club', 'Club Attendance', 'club-attendance', 20
   UNION ALL SELECT 'club', 'Club Activity', 'club-activity', 30
   UNION ALL SELECT 'club', 'Club Achievements', 'club-achievements', 40
+  UNION ALL SELECT 'certificates', 'Certificate Templates', 'certificate-templates', 10
+  UNION ALL SELECT 'certificates', 'Bonofied Certificate', 'bonofied-certificate', 20
+  UNION ALL SELECT 'certificates', 'Income Certificate', 'income-certificate', 30
+  UNION ALL SELECT 'certificates', 'Transfer Certificate', 'transfer-certificate', 40
+  UNION ALL SELECT 'certificates', 'Conduct Certificate', 'conduct-certificate', 50
   UNION ALL SELECT 'exams', 'Exams', 'exams-list', 10
   UNION ALL SELECT 'exams', 'Exam Schedule', 'exam-schedule', 20
   UNION ALL SELECT 'exams', 'Mark Entry', 'mark-entry', 30

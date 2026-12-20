@@ -730,6 +730,9 @@ export function ExamsPage() {
   const [form, setForm] = useState({ name: "", exam_type: "End-Semester", start_date: "", end_date: "", academic_year_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "", class_name: "", sections: [] });
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [academicYearFilter, setAcademicYearFilter] = useState("");
+  const [startDateFilter, setStartDateFilter] = useState("");
+  const [endDateFilter, setEndDateFilter] = useState("");
   const [page, setPage] = useState(1);
   const groups = useData("exams/groups", "groups");
   const exams = useData("exams", "exams");
