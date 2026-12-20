@@ -212,6 +212,7 @@ test("student attendance cards aggregate each semester and honor the selected ac
   assert.deepEqual(groupParams, [4, 7]);
   assert.match(groupQuery, /s\.academic_year_id = \?/);
   assert.doesNotMatch(groupQuery, /GROUP BY[^]*s\.class_name/);
+  assert.doesNotMatch(groupQuery, /s\.class_name <> ''|s\.section <> ''/);
 });
 
 test("staff attendance month view can list the whole active staff roster without a staff filter", async () => {
@@ -252,4 +253,46 @@ test("staff attendance month view can list the whole active staff roster without
   assert.deepEqual(res.body.records, []);
   assert.match(rosterQuery, /LEFT JOIN staff_attendance/);
   assert.match(rosterQuery, /st\.is_active = TRUE/);
+});
+
+test("staff monthly report includes active staff with zero attendance and keeps their totals at zero", async () => {
+  const token = createSession({ id: 21 });
+  let reportQuery = "";
+  const db = {
+    async execute(sql) {
+      if (sql.includes("SELECT u.id, u.organization_id")) return [[{
+        id: 21, organization_id: 3, college_id: 4, username: "admin.demo",
+        name: "College Administrator", email: "admin@example.test", role_id: 5,
+        is_active: 1, must_change_password: 0, role_name: "Administration",
+        is_system_admin: 0,
+      }]];
+      if (sql.includes("FROM roles_pages rp")) return [[{ allowed: 1 }]];
+      if (sql.includes("SELECT id, start_date, end_date FROM academic_years")) {
+        return [[{ id: 7, start_date: "2025-06-01", end_date: "2026-05-31" }]];
+      }
+      if (sql.includes("SELECT st.id AS staff_id")) {
+        reportQuery = sql;
+        return [[{
+          staff_id: 8, month: null, total_days: 0, present: 0, absent: 0, od: 0,
+          full_days: 0, half_days: 0, late_attendance: 0, early_attendance: 0,
+        }]];
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+  const res = response();
+  await handleAttendanceRoutes(
+    db,
+    {
+      headers: { cookie: `collegeerp_session=${token}` },
+      url: "/api/attendance/staff-report?academic_year_id=7",
+      method: "GET",
+    },
+    res,
+    ["staff-report"],
+    "GET",
+  );
+  assert.equal(res.body.rows[0].total_days, 0);
+  assert.match(reportQuery, /LEFT JOIN staff_attendance/);
+  assert.match(reportQuery, /COUNT\(a\.id\) AS total_days/);
 });

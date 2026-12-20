@@ -266,6 +266,8 @@ button.workflow-card { transition: .15s ease; }
 button.workflow-card:hover { border-color: #b9c3fa; box-shadow: 0 6px 18px #26365c10; transform: translateY(-1px); }
 .workflow-card strong { font: 700 13px Manrope, sans-serif; line-height: 1.5; }
 .workflow-card span, .workflow-card small { color: #7e899d; font-size: 10px; line-height: 1.5; }
+.workflow-card .workflow-card-avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+.workflow-card span.workflow-card-avatar { display: grid; place-items: center; color: #4c62cf; background: #edf0ff; font-size: 17px; font-weight: 700; }
 .workflow-filter { display: flex; align-items: end; gap: 12px; margin: 0 0 18px; padding: 15px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
 .workflow-filter .field { width: min(260px, 100%); }
 .workflow-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 44px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }

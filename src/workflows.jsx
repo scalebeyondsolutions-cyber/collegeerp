@@ -51,10 +51,19 @@ function Table({ columns, rows, empty = "No records found." }) {
   return <div className="panel table-wrap"><table><thead><tr>{columns.map((column) => <th key={column.key}>{column.label}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={row.id || `${row.student_id || row.staff_id || "row"}-${row.month || row.date || index}`}>{columns.map((column) => <td key={column.key}>{column.render ? column.render(row) : row[column.key] ?? "—"}</td>)}</tr>)}</tbody></table></div>;
 }
 
-function Cards({ rows, onSelect, secondary = (row) => row.class_name ? `Class ${row.class_name} · Section ${row.section}` : "" }) {
-  if (!rows.length) return <section className="panel"><div className="empty-state"><strong>No classes to show</strong><p>Assign active students to an academic year, semester, class, and section.</p></div></section>;
+function Cards({
+  rows,
+  onSelect,
+  secondary = (row) => row.class_name ? `Class ${row.class_name} · Section ${row.section}` : "",
+  emptyTitle = "No records to show",
+  emptyText = "There are no records available for the selected filters.",
+}) {
+  if (!rows.length) return <section className="panel"><div className="empty-state"><strong>{emptyTitle}</strong><p>{emptyText}</p></div></section>;
   return <section className="workflow-card-grid">{rows.map((row) => <button className="workflow-card" key={row.id || `${row.academic_year_id}-${row.semester_id}-${row.class_name}-${row.section}`} onClick={() => onSelect(row)}>
-    <strong>{row.label || row.name || row.staff_name}</strong>
+    {row.employee_no && (row.image_data_url
+      ? <img className="workflow-card-avatar" src={row.image_data_url} alt="" />
+      : <span className="workflow-card-avatar">{(row.first_name || row.staff_name || "?").slice(0, 1).toUpperCase()}</span>)}
+    <strong>{row.label || row.name || row.staff_name || [row.first_name, row.last_name].filter(Boolean).join(" ")}</strong>
     <span>{secondary(row)}</span>
     {row.student_count !== undefined && <small>{row.student_count} students</small>}
     {row.employee_no && <small>{row.employee_no} · {row.department_name || "No department"}</small>}
@@ -379,7 +388,13 @@ export function StudentAttendancePage({ view = "entry", staff = false }) {
     <Header eyebrow="ATTENDANCE" title={title} description={view === "entry" ? "Choose a semester to mark daily attendance." : view === "report" ? "Review monthly totals for the selected academic year." : "Choose a semester to review attendance for a month."} />
     <div className="workflow-filter"><Select label="Academic Year" value={academicYearId} onChange={(value) => { setSelected(null); setAcademicYearId(value); }} options={years.rows.map((row) => ({ value: row.id, label: `${row.name}${row.is_current ? " (Current)" : ""}` }))} /></div>
     <ErrorText>{groupsError || years.error}</ErrorText>
-    <Cards rows={groups.rows} onSelect={setSelected} secondary={(row) => `${row.student_count} students`} />
+    <Cards
+      rows={groups.rows}
+      onSelect={setSelected}
+      secondary={(row) => `${row.student_count} students`}
+      emptyTitle="No semesters to show"
+      emptyText="Assign active students to an academic year and semester to enable attendance."
+    />
   </>;
 }
 
@@ -494,7 +509,13 @@ export function StaffAttendancePage({ view = "entry" }) {
     <Header eyebrow="STAFF ATTENDANCE" title="Attendance Report" description="Review monthly totals and yearly attendance percentage for the selected academic year." />
     {view === "report" && <div className="workflow-filter"><Select label="Academic Year" value={yearId} onChange={(value) => { setYearId(value); setSelectedStaff(null); }} options={years.rows.map((row) => ({ value: row.id, label: `${row.name}${row.is_current ? " (Current)" : ""}` }))} /></div>}
     <ErrorText>{staffCards.error || years.error}</ErrorText>
-    <Cards rows={staffCards.rows} onSelect={setSelectedStaff} secondary={(row) => `${row.employee_no} · ${row.department_name || "No department"} · ${row.designation_name || "No designation"}`} />
+    <Cards
+      rows={staffCards.rows}
+      onSelect={setSelectedStaff}
+      secondary={(row) => `${row.employee_no} · ${row.department_name || "No department"} · ${row.designation_name || "No designation"}`}
+      emptyTitle="No active staff to show"
+      emptyText="Add or activate staff profiles to view attendance reports."
+    />
   </>;
 }
 
