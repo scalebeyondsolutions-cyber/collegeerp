@@ -642,7 +642,7 @@ export function GradingSystemsPage() {
 }
 
 function ExamSchedulePage({ exam, onBack }) {
-  const emptyForm = { subject_id: "", exam_date: "", session: "", from_time: "", to_time: "", is_grade: false, is_mark: true, grading_system_id: "", total_marks: "", pass_mark: "", sections: [] };
+  const emptyForm = { subject_id: "", exam_date: "", session: "", from_time: "", to_time: "", is_grade: false, is_mark: true, grading_system_id: "", total_marks: "", pass_mark: "" };
   const [form, setForm] = useState(emptyForm);
   const [editingScheduleId, setEditingScheduleId] = useState(null);
   const [error, setError] = useState("");
@@ -655,9 +655,6 @@ function ExamSchedulePage({ exam, onBack }) {
   const data = useData(`exams/${exam.id}/schedules`, "schedules", Boolean(exam));
   const filteredSchedules = data.rows.filter((row) => [row.subject_name, row.session, row.exam_date]
     .some((value) => String(value || "").toLowerCase().includes(search.toLowerCase())));
-  function toggleSection(section) {
-    setForm((current) => ({ ...current, sections: current.sections.includes(section) ? current.sections.filter((value) => value !== section) : [...current.sections, section] }));
-  }
   async function submit(event) {
     event.preventDefault();
     setError("");
@@ -678,7 +675,7 @@ function ExamSchedulePage({ exam, onBack }) {
       subject_id: String(row.subject_id), exam_date: String(row.exam_date).slice(0, 10), session: row.session,
       from_time: row.from_time, to_time: row.to_time, is_grade: Boolean(row.is_grade), is_mark: Boolean(row.is_mark),
       grading_system_id: row.grading_system_id ? String(row.grading_system_id) : "",
-      total_marks: row.total_marks ?? "", pass_mark: row.pass_mark ?? "", sections: row.sections,
+      total_marks: row.total_marks ?? "", pass_mark: row.pass_mark ?? "",
     });
   }
   async function deleteSchedule(row) {
@@ -695,7 +692,7 @@ function ExamSchedulePage({ exam, onBack }) {
     catch (issue) { setError(issue.message); }
   }
   return <>
-    <Header eyebrow="EXAMS" title={`${exam.name} · Schedule`} description={`${exam.course_name} · ${exam.degree_name} · ${exam.year_name} · ${exam.semester_name} · Class ${exam.class_name} · ${exam.sections.join(", ")}`} action={<button className="button secondary" onClick={onBack}>Back to exams</button>} />
+    <Header eyebrow="EXAMS" title={`${exam.name} · Schedule`} description={`${exam.course_name} · ${exam.degree_name} · ${exam.year_name} · ${exam.semester_name} · All active students`} action={<button className="button secondary" onClick={onBack}>Back to exams</button>} />
     <ErrorText>{error || data.error}</ErrorText>
     {!published && <form className="editor workflow-form" onSubmit={submit}><fieldset className="workflow-fields">
       <Select label="Subject" value={form.subject_id} onChange={(value) => setForm({ ...form, subject_id: value })} required options={(data.extra.subjects || []).map((row) => ({ value: row.id, label: `${row.code} · ${row.name}` }))} />
@@ -703,7 +700,6 @@ function ExamSchedulePage({ exam, onBack }) {
       <Input label="Session" value={form.session} onChange={(value) => setForm({ ...form, session: value })} required />
       <Input label="Timing From" type="time" value={form.from_time} onChange={(value) => setForm({ ...form, from_time: value })} required />
       <Input label="Timing To" type="time" value={form.to_time} onChange={(value) => setForm({ ...form, to_time: value })} required />
-      <div className="workflow-checks"><span>Sections</span>{exam.sections.map((section) => <label className="check-row" key={section}><input type="checkbox" checked={form.sections.includes(section)} onChange={() => toggleSection(section)} /><span>{section}</span></label>)}</div>
       <label className="check-row"><input type="radio" checked={form.is_grade} onChange={() => setForm({ ...form, is_grade: true, is_mark: false })} /><span>Is Grade</span></label>
       <label className="check-row"><input type="radio" checked={form.is_mark} onChange={() => setForm({ ...form, is_grade: false, is_mark: true })} /><span>Is Mark</span></label>
       {form.is_grade
@@ -712,7 +708,7 @@ function ExamSchedulePage({ exam, onBack }) {
     </fieldset><div className="editor-actions"><button className="button primary">{editingScheduleId ? "Save Schedule Changes" : "Add Schedule"}</button>{editingScheduleId && <button type="button" className="button secondary" onClick={() => { setEditingScheduleId(null); setForm(emptyForm); }}>Cancel</button>}</div></form>}
     <div className="workflow-filter"><Input label="Search Schedules" value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Subject, date, or session" /></div>
     <Table rows={filteredSchedules.slice((page - 1) * 25, page * 25)} columns={[
-      { key: "subject_name", label: "Subject" }, { key: "sections", label: "Sections", render: (row) => row.sections.join(", ") },
+      { key: "subject_name", label: "Subject" }, { key: "sections", label: "Students", render: () => "All active students" },
       { key: "exam_date", label: "Date" }, { key: "session", label: "Session" },
       { key: "from_time", label: "From" }, { key: "to_time", label: "To" },
       { key: "grading_system", label: "Grading System" }, { key: "total_marks", label: "Total Marks" },
@@ -727,7 +723,7 @@ export function ExamsPage() {
   const [selectedExam, setSelectedExam] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [editingExamId, setEditingExamId] = useState(null);
-  const [form, setForm] = useState({ name: "", exam_type: "End-Semester", start_date: "", end_date: "", academic_year_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "", class_name: "", sections: [] });
+  const [form, setForm] = useState({ name: "", exam_type: "End-Semester", start_date: "", end_date: "", academic_year_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "" });
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [academicYearFilter, setAcademicYearFilter] = useState("");
@@ -741,37 +737,33 @@ export function ExamsPage() {
   const degrees = [...new Map(groups.rows.filter((row) => (!form.academic_year_id || String(row.academic_year_id) === form.academic_year_id) && (!form.course_id || String(row.course_id) === form.course_id)).map((row) => [String(row.degree_id), { value: String(row.degree_id), label: row.degree_name }])).values()];
   const years = [...new Map(groups.rows.filter((row) => (!form.academic_year_id || String(row.academic_year_id) === form.academic_year_id) && (!form.course_id || String(row.course_id) === form.course_id) && (!form.degree_id || String(row.degree_id) === form.degree_id)).map((row) => [String(row.year_id), { value: String(row.year_id), label: row.year_name }])).values()];
   const semesters = [...new Map(groups.rows.filter((row) => (!form.academic_year_id || String(row.academic_year_id) === form.academic_year_id) && (!form.course_id || String(row.course_id) === form.course_id) && (!form.degree_id || String(row.degree_id) === form.degree_id) && (!form.year_id || String(row.year_id) === form.year_id)).map((row) => [String(row.semester_id), { value: String(row.semester_id), label: row.semester_name }])).values()];
-  const classRows = groups.rows.filter((row) => (!form.academic_year_id || String(row.academic_year_id) === form.academic_year_id)
-    && (!form.course_id || String(row.course_id) === form.course_id) && (!form.degree_id || String(row.degree_id) === form.degree_id)
-    && (!form.year_id || String(row.year_id) === form.year_id) && (!form.semester_id || String(row.semester_id) === form.semester_id));
-  const classes = [...new Map(classRows.map((row) => [row.class_name, { value: row.class_name, label: row.class_name }])).values()];
-  const selectedGroup = classRows.find((row) => row.class_name === form.class_name);
+  const selectedGroup = groups.rows.find((row) =>
+    String(row.academic_year_id) === form.academic_year_id
+    && String(row.course_id) === form.course_id
+    && String(row.degree_id) === form.degree_id
+    && String(row.year_id) === form.year_id
+    && String(row.semester_id) === form.semester_id);
   const updateHierarchy = (key, value) => {
     const reset = {
-      academic_year_id: ["course_id", "degree_id", "year_id", "semester_id", "class_name"],
-      course_id: ["degree_id", "year_id", "semester_id", "class_name"],
-      degree_id: ["year_id", "semester_id", "class_name"],
-      year_id: ["semester_id", "class_name"],
-      semester_id: ["class_name"],
-      class_name: [],
+      academic_year_id: ["course_id", "degree_id", "year_id", "semester_id"],
+      course_id: ["degree_id", "year_id", "semester_id"],
+      degree_id: ["year_id", "semester_id"],
+      year_id: ["semester_id"],
+      semester_id: [],
     }[key] || [];
-    setForm((current) => ({ ...current, [key]: value, sections: [], ...Object.fromEntries(reset.map((field) => [field, ""])) }));
+    setForm((current) => ({ ...current, [key]: value, ...Object.fromEntries(reset.map((field) => [field, ""])) }));
   };
-  function toggleSection(section) {
-    setForm((current) => ({ ...current, sections: current.sections.includes(section) ? current.sections.filter((value) => value !== section) : [...current.sections, section] }));
-  }
   async function submit(event) {
     event.preventDefault();
-    if (!selectedGroup) { setError("Choose a class."); return; }
+    if (!selectedGroup) { setError("Choose an academic year, course, degree, year, and semester."); return; }
     setError("");
     try {
       await send(editingExamId ? `exams/${editingExamId}` : "exams", editingExamId ? "PUT" : "POST", {
         name: form.name, exam_type: form.exam_type, start_date: form.start_date, end_date: form.end_date,
         academic_year_id: Number(selectedGroup.academic_year_id), course_id: Number(selectedGroup.course_id),
         degree_id: Number(selectedGroup.degree_id), year_id: Number(selectedGroup.year_id), semester_id: Number(selectedGroup.semester_id),
-        class_name: selectedGroup.class_name, sections: form.sections,
       });
-      setForm({ name: "", exam_type: "End-Semester", start_date: "", end_date: "", academic_year_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "", class_name: "", sections: [] });
+      setForm({ name: "", exam_type: "End-Semester", start_date: "", end_date: "", academic_year_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "" });
       setShowForm(false);
       setEditingExamId(null);
       await exams.reload();
@@ -789,32 +781,32 @@ export function ExamsPage() {
   const filteredExams = exams.rows.filter((row) => (!academicYearFilter || String(row.academic_year_id) === academicYearFilter)
     && (!startDateFilter || String(row.start_date).slice(0, 10) >= startDateFilter)
     && (!endDateFilter || String(row.end_date).slice(0, 10) <= endDateFilter)
-    && [row.name, row.exam_type, row.course_name, row.degree_name, row.year_name, row.semester_name, row.class_name]
+    && [row.name, row.exam_type, row.course_name, row.degree_name, row.year_name, row.semester_name]
       .some((value) => String(value || "").toLowerCase().includes(search.toLowerCase())));
   const pageRows = filteredExams.slice((page - 1) * 25, page * 25);
   if (selectedExam) return <ExamSchedulePage exam={selectedExam} onBack={() => setSelectedExam(null)} />;
   return <>
     <Header eyebrow="EXAMS" title="Exams" description="Create exams, add their schedules, and publish the student timetable." action={<button className="button primary" onClick={() => {
       setEditingExamId(null);
-      setForm({ name: "", exam_type: "End-Semester", start_date: "", end_date: "", academic_year_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "", class_name: "", sections: [] });
+      setForm({ name: "", exam_type: "End-Semester", start_date: "", end_date: "", academic_year_id: "", course_id: "", degree_id: "", year_id: "", semester_id: "" });
       setShowForm(!showForm);
     }}>＋ Add Exam</button>} />
     <ErrorText>{error || exams.error || groups.error}</ErrorText>
+    {groups.loading && <p className="muted">Loading academic options...</p>}
+    {!groups.loading && !groups.error && !groups.rows.length && <ErrorText>No active academic year and semester combinations are available for exams.</ErrorText>}
     {showForm && <form className="editor workflow-form" onSubmit={submit}><div className="workflow-fields">
       <Input label="Exam Name" value={form.name} onChange={(value) => setForm({ ...form, name: value })} required />
       <Input label="Exam Type" value={form.exam_type} onChange={(value) => setForm({ ...form, exam_type: value })} required />
       <Input label="Exam Start Date" type="date" value={form.start_date} onChange={(value) => setForm({ ...form, start_date: value })} required />
       <Input label="Exam End Date" type="date" min={form.start_date || undefined} value={form.end_date} onChange={(value) => setForm({ ...form, end_date: value })} required />
-      <Select label="Academic Year" value={form.academic_year_id} onChange={(value) => updateHierarchy("academic_year_id", value)} required options={academicYears} />
-      <Select label="Course" value={form.course_id} onChange={(value) => updateHierarchy("course_id", value)} required options={courses} />
-      <Select label="Degree" value={form.degree_id} onChange={(value) => updateHierarchy("degree_id", value)} required options={degrees} />
-      <Select label="Year" value={form.year_id} onChange={(value) => updateHierarchy("year_id", value)} required options={years} />
-      <Select label="Semester" value={form.semester_id} onChange={(value) => updateHierarchy("semester_id", value)} required options={semesters} />
-      <Select label="Class" value={form.class_name} onChange={(value) => updateHierarchy("class_name", value)} required options={classes} />
-      {selectedGroup && <div className="workflow-checks"><span>Sections</span>{selectedGroup.sections.map((section) => <label className="check-row" key={section}><input type="checkbox" checked={form.sections.includes(section)} onChange={() => toggleSection(section)} /><span>{section}</span></label>)}</div>}
+      <Select label="Academic Year" value={form.academic_year_id} onChange={(value) => updateHierarchy("academic_year_id", value)} required disabled={groups.loading || !academicYears.length} options={academicYears} />
+      <Select label="Course" value={form.course_id} onChange={(value) => updateHierarchy("course_id", value)} required disabled={groups.loading || !form.academic_year_id} placeholder="Select academic year first" options={courses} />
+      <Select label="Degree" value={form.degree_id} onChange={(value) => updateHierarchy("degree_id", value)} required disabled={groups.loading || !form.course_id} placeholder="Select course first" options={degrees} />
+      <Select label="Year" value={form.year_id} onChange={(value) => updateHierarchy("year_id", value)} required disabled={groups.loading || !form.degree_id} placeholder="Select degree first" options={years} />
+      <Select label="Semester" value={form.semester_id} onChange={(value) => updateHierarchy("semester_id", value)} required disabled={groups.loading || !form.year_id} placeholder="Select year first" options={semesters} />
     </div><div className="editor-actions"><button className="button primary">{editingExamId ? "Save Changes" : "Save Draft"}</button><button type="button" className="button secondary" onClick={() => { setShowForm(false); setEditingExamId(null); }}>Cancel</button></div></form>}
     <div className="workflow-filter">
-      <Input label="Search Exams" value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Search title, type, or class" />
+      <Input label="Search Exams" value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Search title, type, course, degree, or semester" />
       <Select label="Academic Year" value={academicYearFilter} onChange={(value) => { setAcademicYearFilter(value); setPage(1); }} options={academicYears} placeholder="All academic years" />
       <Input label="Start Date" type="date" value={startDateFilter} onChange={(value) => { setStartDateFilter(value); setPage(1); }} />
       <Input label="End Date" type="date" min={startDateFilter || undefined} value={endDateFilter} onChange={(value) => { setEndDateFilter(value); setPage(1); }} />
@@ -822,10 +814,9 @@ export function ExamsPage() {
     <Table rows={pageRows} columns={[
       { key: "name", label: "Exam Name" }, { key: "exam_type", label: "Type" },
       { key: "course_name", label: "Course" }, { key: "degree_name", label: "Degree" },
-      { key: "year_name", label: "Year" }, { key: "semester_name", label: "Semester" }, { key: "class_name", label: "Class" },
+      { key: "year_name", label: "Year" }, { key: "semester_name", label: "Semester" },
       { key: "start_date", label: "Start Date" }, { key: "end_date", label: "End Date" },
       { key: "status", label: "Status", render: (row) => row.is_published ? "Published" : "Draft" },
-      { key: "sections", label: "Sections", render: (row) => row.sections.join(", ") },
       { key: "schedule", label: "Exam Schedule", render: (row) => <button className="text-button" onClick={() => setSelectedExam(row)}>Schedule</button> },
       { key: "edit", label: "Edit", render: (row) => <button className="text-button" disabled={row.is_published || row.schedule_count > 0} onClick={() => {
         setEditingExamId(row.id);
@@ -833,8 +824,7 @@ export function ExamsPage() {
           name: row.name, exam_type: row.exam_type, start_date: row.start_date ? String(row.start_date).slice(0, 10) : "",
           end_date: row.end_date ? String(row.end_date).slice(0, 10) : "", academic_year_id: String(row.academic_year_id),
           course_id: String(row.course_id), degree_id: String(row.degree_id), year_id: String(row.year_id),
-          semester_id: String(row.semester_id), class_name: row.class_name,
-          sections: row.sections,
+          semester_id: String(row.semester_id),
         });
         setShowForm(true);
       }}>Edit</button> },
@@ -845,7 +835,7 @@ export function ExamsPage() {
   </>;
 }
 
-function MarksEntry({ exam, section, schedule, onBack }) {
+function MarksEntry({ exam, schedule, onBack }) {
   const path = `exams/${exam.id}/marks?section=${encodeURIComponent(section)}&schedule_id=${schedule.id}`;
   const data = useData(path, "students");
   const [marks, setMarks] = useState({});
@@ -887,7 +877,7 @@ function MarksEntry({ exam, section, schedule, onBack }) {
   ].some((value) => String(value || "").toLowerCase().includes(search.toLowerCase())));
   const pageRows = visibleRows.slice((page - 1) * 25, page * 25);
   return <>
-    <Header eyebrow="MARK ENTRY" title={`${exam.name} · ${schedule.subject_name}`} description={`${exam.class_name} · Section ${section} · ${schedule.is_grade ? "Grade-based" : `Maximum ${schedule.total_marks} · Pass ${schedule.pass_mark}`}`} action={<div className="editor-actions"><button className="button secondary" onClick={() => downloadCsv(`${schedule.subject_name}-marks.csv`, data.rows, csvColumns)}>Export CSV</button><button className="button secondary" onClick={onBack}>Back</button></div>} />
+    <Header eyebrow="MARK ENTRY" title={`${exam.name} · ${schedule.subject_name}`} description={`All active students · ${schedule.is_grade ? "Grade-based" : `Maximum ${schedule.total_marks} · Pass ${schedule.pass_mark}`}`} action={<div className="editor-actions"><button className="button secondary" onClick={() => downloadCsv(`${schedule.subject_name}-marks.csv`, data.rows, csvColumns)}>Export CSV</button><button className="button secondary" onClick={onBack}>Back</button></div>} />
     <ErrorText>{error || data.error}</ErrorText>
     {locked && <div className="alert" role="status">{data.extra.schedule?.marks_published ? "Marks have been published." : "Marks submitted and locked for review."}</div>}
     <div className="workflow-filter"><Input label="Search Students" value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="Register number, roll number, or name" /></div>
@@ -925,7 +915,7 @@ export function MarkSheetsPage() {
     try { await send(`exams/${row.exam_id}/marks/publish`, "POST", { section: row.section }); await data.reload(); }
     catch (issue) { setError(issue.message); }
   }
-  if (schedule && active) return <MarksEntry exam={{ id: active.exam_id, name: active.exam_name, class_name: active.class_name }} section={active.section} schedule={schedule} onBack={() => setSchedule(null)} />;
+  if (schedule && active) return <MarksEntry exam={{ id: active.exam_id, name: active.exam_name }} schedule={schedule} onBack={() => setSchedule(null)} />;
   if (active) {
     const detailColumns = [
       { label: "Register Number", value: (row) => row.registration_no || row.university_register_no || row.student_no },
@@ -948,7 +938,7 @@ export function MarkSheetsPage() {
       row.registration_no, row.university_register_no, row.student_no, row.roll_no, row.name, row.subject_name,
     ].some((value) => String(value || "").toLowerCase().includes(detailSearch.toLowerCase())));
     return <>
-    <Header eyebrow="MARK SHEET" title={`${active.exam_name} · ${active.section}`} description={`${active.course_name} · ${active.degree_name} · ${active.year_name} · ${active.semester_name}`} action={<div className="editor-actions"><button className="button secondary" disabled={!detail.rows.length} onClick={() => downloadCsv(`${active.exam_name}-${active.section}-marksheet.csv`, detail.rows, detailColumns)}>Download Mark Sheet</button><button className="button secondary" onClick={() => setActive(null)}>Back to exams</button></div>} />
+    <Header eyebrow="MARK SHEET" title={`${active.exam_name} · All Active Students`} description={`${active.course_name} · ${active.degree_name} · ${active.year_name} · ${active.semester_name}`} action={<div className="editor-actions"><button className="button secondary" disabled={!detail.rows.length} onClick={() => downloadCsv(`${active.exam_name}-all-students-marksheet.csv`, detail.rows, detailColumns)}>Download Mark Sheet</button><button className="button secondary" onClick={() => setActive(null)}>Back to exams</button></div>} />
     <ErrorText>{detail.error || schedules.error}</ErrorText>
     <div className="workflow-filter"><Input label="Search Students or Subjects" value={detailSearch} onChange={(value) => { setDetailSearch(value); setDetailPage(1); }} placeholder="Register number, student, or subject" /></div>
     <Table rows={filteredDetail.slice((detailPage - 1) * 25, detailPage * 25)} columns={[
@@ -981,7 +971,7 @@ export function MarkSheetsPage() {
     ].some((value) => String(value || "").toLowerCase().includes(search.toLowerCase())))
       .slice((page - 1) * 25, page * 25).map((row) => <article className="workflow-card mark-sheet-card" key={`${row.exam_id}-${row.section}`}>
       <strong>{row.exam_name}</strong><span>{row.course_name} · {row.degree_name} · {row.year_name} · {row.semester_name}</span>
-      <small>Class {row.class_name} · Section {row.section} · {row.submitted_count}/{row.schedule_count} subjects submitted</small>
+      <small>All active students · {row.submitted_count}/{row.schedule_count} subjects submitted</small>
       <div className="workflow-card-actions"><button className="button secondary" onClick={() => setActive(row)}>Review Marks</button><button className="button primary" disabled={!row.can_publish || row.marks_published || row.submitted_count !== row.schedule_count} onClick={() => publish(row)}>{row.marks_published ? "Published" : row.can_publish ? "Publish Marks" : "Admin Publishes"}</button></div>
     </article>)}</div>
     <PageControls page={page} count={data.rows.filter((row) => [row.exam_name, row.exam_type, row.course_name, row.degree_name, row.year_name, row.semester_name, row.class_name, row.section]
@@ -1038,7 +1028,7 @@ export function StaffExamsPage() {
       { key: "exam_name", label: "Exam" }, { key: "exam_type", label: "Exam Type" },
       { key: "subject_name", label: "Subject" }, { key: "course_name", label: "Course" },
       { key: "degree_name", label: "Degree" }, { key: "year_name", label: "Year" },
-      { key: "semester_name", label: "Semester" }, { key: "section", label: "Section" },
+      { key: "semester_name", label: "Semester" }, { key: "section", label: "Students", render: (row) => row.section === "*" ? "All active students" : row.section },
       { key: "exam_date", label: "Date" }, { key: "session", label: "Session" },
       { key: "from_time", label: "Start Time" }, { key: "to_time", label: "End Time" },
     ]} />

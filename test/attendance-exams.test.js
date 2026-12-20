@@ -144,6 +144,105 @@ test("mark sheet listings only include published exams with section schedules", 
   assert.match(listQuery, /JOIN exam_schedule_sections scheduled_section/);
 });
 
+test("exam academic options come from active academic masters, not student records", async () => {
+  const token = createSession({ id: 21 });
+  let groupQuery = "";
+  const academicGroup = {
+    academic_year_id: 7, academic_year: "2025-26", course_id: 2, course_name: "BSc",
+    degree_id: 3, degree_name: "Computer Science", year_id: 4, year_name: "Year 1",
+    semester_id: 5, semester_name: "Semester 1",
+  };
+  const db = {
+    async execute(sql) {
+      if (sql.includes("SELECT u.id, u.organization_id")) {
+        return [[{
+          id: 21, organization_id: 3, college_id: 4, username: "admin.demo",
+          name: "College Administrator", email: "admin@example.test", role_id: 5,
+          is_active: 1, must_change_password: 0, role_name: "Administration",
+          is_system_admin: 0,
+        }]];
+      }
+      if (sql.includes("SELECT 1 FROM roles_pages")) return [[{ allowed: 1 }]];
+      if (sql.includes("FROM academic_years ay")) {
+        groupQuery = sql;
+        return [[academicGroup]];
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+  const res = response();
+
+  await handleExamRoutes(
+    db,
+    { headers: { cookie: `collegeerp_session=${token}` }, url: "/api", method: "GET" },
+    res,
+    ["groups"],
+    "GET",
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.groups, [academicGroup]);
+  assert.match(groupQuery, /FROM academic_years ay/);
+  assert.match(groupQuery, /sm\.is_active = TRUE/);
+  assert.match(groupQuery, /c\.is_active = TRUE/);
+  assert.doesNotMatch(groupQuery, /FROM students/);
+});
+
+test("exam creation stores an all-students scope without requiring class or section input", async () => {
+  const token = createSession({ id: 21 });
+  const writes = [];
+  const connection = {
+    async beginTransaction() {},
+    async commit() {},
+    async rollback() {},
+    release() {},
+    async execute(sql, params) {
+      writes.push({ sql, params });
+      return sql.includes("INSERT INTO exams") ? [{ insertId: 99 }] : [{ affectedRows: 1 }];
+    },
+  };
+  const db = {
+    async execute(sql) {
+      if (sql.includes("SELECT u.id, u.organization_id")) {
+        return [[{
+          id: 21, organization_id: 3, college_id: 4, username: "admin.demo",
+          name: "College Administrator", email: "admin@example.test", role_id: 5,
+          is_active: 1, must_change_password: 0, role_name: "Administration",
+          is_system_admin: 0,
+        }]];
+      }
+      if (sql.includes("SELECT 1 FROM roles_pages")) return [[{ allowed: 1 }]];
+      if (sql.includes("SELECT s.id FROM semesters")) return [[{ id: 5 }]];
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+    async getConnection() { return connection; },
+  };
+  const res = response();
+
+  await handleExamRoutes(
+    db,
+    {
+      headers: { cookie: `collegeerp_session=${token}` },
+      url: "/api/exams",
+      method: "POST",
+      body: {
+        name: "Midterm", exam_type: "Internal", start_date: "2025-08-01", end_date: "2025-08-02",
+        academic_year_id: 7, course_id: 2, degree_id: 3, year_id: 4, semester_id: 5,
+        class_name: "Class A", section: "A",
+      },
+    },
+    res,
+    ["exams"],
+    "POST",
+  );
+
+  assert.equal(res.statusCode, 201);
+  assert.equal(writes.find(({ sql }) => sql.includes("INSERT INTO exams")).params[6], "*");
+  const sectionInsert = writes.find(({ sql }) => sql.includes("INSERT INTO exam_sections"));
+  assert.match(sectionInsert.sql, /VALUES \(\?, '\*'\)/);
+  assert.deepEqual(sectionInsert.params, [99]);
+});
+
 test("staff mark sheet queries enforce subject-specific allocation", async () => {
   const token = createSession({ id: 21 });
   let listQuery = "";

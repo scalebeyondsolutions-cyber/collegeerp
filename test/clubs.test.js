@@ -96,8 +96,11 @@ test("staff club listings are restricted to clubs assigned to the signed-in staf
   const list = calls.find(({ sql }) => sql.includes("FROM clubs c") && !sql.includes("COUNT(*)"));
   assert.match(count.sql, /EXISTS \(\s*SELECT 1 FROM club_staff_coordinators/);
   assert.match(list.sql, /EXISTS \(\s*SELECT 1 FROM club_staff_coordinators/);
+  assert.match(list.sql, /LIMIT 25 OFFSET 0$/);
+  assert.doesNotMatch(list.sql, /LIMIT \?/);
   assert.equal(count.params[1], 34);
   assert.equal(list.params[1], 34);
+  assert.deepEqual(list.params, [9, 34]);
 });
 
 test("student club membership queries are scoped to the authenticated student", async () => {
