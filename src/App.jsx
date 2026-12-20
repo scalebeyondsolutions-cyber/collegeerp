@@ -10,6 +10,7 @@ import {
   StudentAttendancePage,
   StudentExamsPage,
   StudentMarksheetPage,
+  StaffSemesterAllocationPage,
 } from "./workflows.jsx";
 
 function ErrorMessage({ children }) {
@@ -430,7 +431,7 @@ const CATALOG_CONFIG = {
   courses: { title: "Courses", description: "Maintain courses and their academic departments.", columns: [["name", "Course Name"], ["department_name", "Department"], ["code", "Code"], ["is_active", "Status"]] },
   degrees: { title: "Degrees", description: "Maintain degrees offered for each course.", columns: [["name", "Degree"], ["course_name", "Course"], ["is_active", "Status"]] },
   years: { title: "Year", description: "Configure years for course degrees.", columns: [["name", "Year"], ["course_name", "Course"], ["degree_name", "Degree"], ["is_active", "Status"]] },
-  semesters: { title: "Semester", description: "Configure semesters for each course year.", columns: [["name", "Semester"], ["course_name", "Course"], ["degree_name", "Degree"], ["year_name", "Year"], ["is_active", "Status"]] },
+  semesters: { title: "Semester", description: "Configure semesters for each course year.", columns: [["course_name", "Course"], ["degree_name", "Degree"], ["year_name", "Year"], ["name", "Semester"], ["is_active", "Status"]] },
   "academic-years": { title: "Academic Year", description: "Set academic year dates and active status.", columns: [["code", "Code"], ["name", "Academic Year"], ["start_date", "Start Date"], ["end_date", "End Date"], ["is_active", "Is Active"]] },
   "academic-batches": { title: "Academic Batch", description: "Manage academic batches.", columns: [["code", "Code"], ["name", "Academic Batch"], ["is_active", "Is Active"]] },
   regulations: { title: "Regulation", description: "Manage academic regulations.", columns: [["code", "Code"], ["name", "Regulation"], ["is_active", "Is Active"]] },
@@ -438,12 +439,185 @@ const CATALOG_CONFIG = {
   subjects: { title: "Subjects", description: "Manage subjects, types, syllabus, and regulations.", columns: [["code", "Subject Code"], ["name", "Subject Name"], ["subject_type_name", "Type"], ["regulation_name", "Regulation"], ["is_active", "Is Active"]] },
 };
 
+function SemesterSubjectsPage({ semester, onBack }) {
+  const years = useRecords("academic/academic-years?options=1", "academic-years");
+  const [academicYearId, setAcademicYearId] = useState("");
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const subjects = useRecords(
+    `academic/semester-subjects?semester_id=${semester.id}&academic_year_id=${academicYearId}`,
+    "subjects",
+    Boolean(academicYearId),
+  );
+  useEffect(() => {
+    if (academicYearId || !years.rows.length) return;
+    const activeYear = years.rows.find((row) => row.is_active) || years.rows[0];
+    setAcademicYearId(String(activeYear.id));
+  }, [academicYearId, years.rows]);
+  useEffect(() => {
+    setSelectedIds(subjects.rows.filter((row) => Number(row.is_selected) === 1).map((row) => Number(row.id)));
+  }, [subjects.rows]);
+  async function save(event) {
+    event.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      await send("academic/semester-subjects", "POST", {
+        academic_year_id: Number(academicYearId),
+        semester_id: Number(semester.id),
+        subject_ids: selectedIds,
+      });
+      setError("Subjects saved for this semester and academic year.");
+      await subjects.reload();
+    } catch (issue) { setError(issue.message); }
+    finally { setBusy(false); }
+  }
+  return <>
+    <PageHeader eyebrow="APP SETTINGS" title="Manage Semester Subjects" description={`${semester.course_name} · ${semester.degree_name} · ${semester.year_name} · ${semester.name}`} action={<button className="button secondary" onClick={onBack}>Back to semesters</button>} />
+    <ErrorMessage>{error || years.error || subjects.error}</ErrorMessage>
+    <div className="workflow-filter">
+      <SelectField label="Academic Year" value={academicYearId} onChange={(value) => { setAcademicYearId(value); setError(""); }} options={years.rows.map((row) => ({ value: row.id, label: row.name }))} required />
+    </div>
+    <form onSubmit={save}>
+      <section className="panel">
+        {subjects.loading ? <p className="loading">Loading subjects…</p> : subjects.error
+          ? <EmptyState title="Subjects could not be loaded" text="Retry by selecting the academic year again." />
+          : !subjects.rows.length
+          ? <EmptyState title="No subjects available" text="Add active subjects under App Settings → Subjects before allocating them." />
+          : <DataTable columns={[
+            { key: "code", label: "Subject Code" },
+            { key: "name", label: "Subject Name" },
+            { key: "regulation_name", label: "Regulation" },
+            { key: "selected", label: "Select", render: (row) => <input
+              type="checkbox"
+              aria-label={`Select ${row.code} ${row.name}`}
+              checked={selectedIds.includes(Number(row.id))}
+              onChange={(event) => setSelectedIds((current) => event.target.checked
+                ? [...current, Number(row.id)]
+                : current.filter((id) => id !== Number(row.id)))}
+            /> },
+          ]} rows={subjects.rows} />}
+      </section>
+      <div className="attendance-submit"><button className="button primary" disabled={busy || subjects.loading || Boolean(subjects.error) || !academicYearId}>{busy ? "Saving…" : "Save Subjects"}</button></div>
+    </form>
+  </>;
+}
+
+function StaffSubjectsPage({ staffMember, onBack }) {
+  const years = useRecords("academic/academic-years?options=1", "academic-years");
+  const [academicYearId, setAcademicYearId] = useState("");
+  const [selectedSubjects, setSelectedSubjects] = useState([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const subjects = useRecords(
+    `academic/staff-subjects?staff_id=${staffMember.id}&academic_year_id=${academicYearId}`,
+    "subjects",
+    Boolean(academicYearId),
+  );
+  useEffect(() => {
+    if (academicYearId || !years.rows.length) return;
+    const activeYear = years.rows.find((row) => row.is_active) || years.rows[0];
+    setAcademicYearId(String(activeYear.id));
+  }, [academicYearId, years.rows]);
+  useEffect(() => {
+    setSelectedSubjects(subjects.rows.filter((row) => Number(row.is_selected) === 1).map((row) => ({
+      semester_id: Number(row.semester_id),
+      subject_id: Number(row.subject_id),
+    })));
+  }, [subjects.rows]);
+  function isSelected(row) {
+    return selectedSubjects.some((item) => Number(item.semester_id) === Number(row.semester_id)
+      && Number(item.subject_id) === Number(row.subject_id));
+  }
+  function toggleSubject(row, checked) {
+    const pair = { semester_id: Number(row.semester_id), subject_id: Number(row.subject_id) };
+    setSelectedSubjects((current) => checked
+      ? [...current, pair]
+      : current.filter((item) => item.semester_id !== pair.semester_id || item.subject_id !== pair.subject_id));
+  }
+  async function save(event) {
+    event.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      await send("academic/staff-subjects", "POST", {
+        academic_year_id: Number(academicYearId),
+        staff_id: Number(staffMember.id),
+        subjects: selectedSubjects,
+      });
+      setError("Subjects saved for this staff member.");
+      await subjects.reload();
+    } catch (issue) { setError(issue.message); }
+    finally { setBusy(false); }
+  }
+  const name = [staffMember.first_name, staffMember.last_name].filter(Boolean).join(" ");
+  return <>
+    <PageHeader eyebrow="APP SETTINGS · STAFF" title="Manage Staff Subjects" description={`Assign semester subjects to ${name} (${staffMember.employee_no}).`} action={<button className="button secondary" onClick={onBack}>Back to staff</button>} />
+    <ErrorMessage>{error || years.error || subjects.error}</ErrorMessage>
+    <div className="workflow-filter">
+      <SelectField label="Academic Year" value={academicYearId} onChange={(value) => { setAcademicYearId(value); setError(""); }} options={years.rows.map((row) => ({ value: row.id, label: row.name }))} required />
+    </div>
+    <form onSubmit={save}>
+      <section className="panel">
+        {subjects.loading ? <p className="loading">Loading semester subjects…</p> : subjects.error
+          ? <EmptyState title="Semester subjects could not be loaded" text="Retry by selecting the academic year again." />
+          : !subjects.rows.length
+          ? <EmptyState title="No semester subjects available" text="Allocate subjects to semesters for this academic year first." />
+          : <DataTable columns={[
+            { key: "course_name", label: "Course" },
+            { key: "degree_name", label: "Degree" },
+            { key: "year_name", label: "Year" },
+            { key: "semester_name", label: "Semester" },
+            { key: "subject_code", label: "Subject Code" },
+            { key: "subject_name", label: "Subject Name" },
+            { key: "regulation_name", label: "Regulation" },
+            { key: "selected", label: "Assign", render: (row) => <input
+              type="checkbox"
+              aria-label={`Assign ${row.subject_code} ${row.subject_name} to ${name}`}
+              checked={isSelected(row)}
+              onChange={(event) => toggleSubject(row, event.target.checked)}
+            /> },
+          ]} rows={subjects.rows.map((row) => ({ ...row, id: `${row.semester_id}-${row.subject_id}` }))} />}
+      </section>
+      <div className="attendance-submit"><button className="button primary" disabled={busy || subjects.loading || Boolean(subjects.error) || !academicYearId}>{busy ? "Saving…" : "Save Subjects"}</button></div>
+    </form>
+  </>;
+}
+
+function StaffSubjectDirectoryPage() {
+  const [managingStaff, setManagingStaff] = useState(null);
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const data = usePagedRows("academic/staff", "staff", query, page);
+  if (managingStaff) {
+    return <StaffSubjectsPage staffMember={managingStaff} onBack={() => setManagingStaff(null)} />;
+  }
+  return <>
+    <PageHeader eyebrow="APP SETTINGS" title="Staff Subject Allocation" description="Choose a staff member to manage their semester subject assignments." />
+    <ErrorMessage>{data.error}</ErrorMessage>
+    <SearchPagination search={search} setSearch={setSearch} onSearch={(event) => {
+      event.preventDefault();
+      setPage(1);
+      setQuery(search);
+    }} page={page} total={data.total} onPage={setPage} />
+    <section className="panel">{data.loading ? <p className="loading">Loading staff…</p> : <DataTable columns={[
+      { key: "employee_no", label: "Staff ID" },
+      { key: "display_name", label: "Staff Name" },
+      { key: "department_name", label: "Department" },
+      { key: "manage_subjects", label: "Manage Subjects", render: (row) => <button className="text-button" onClick={() => setManagingStaff(row)}>Manage Subjects</button> },
+    ]} rows={data.rows} emptyText="Add staff profiles before assigning subjects." />}</section>
+  </>;
+}
+
 function CatalogPage({ resource }) {
   const config = CATALOG_CONFIG[resource];
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState(null);
+  const [managingSemester, setManagingSemester] = useState(null);
   const [form, setForm] = useState({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -515,6 +689,16 @@ function CatalogPage({ resource }) {
     key, label,
     render: key === "is_active" ? (row) => <span className={`status ${row.is_active ? "active" : "inactive"}`}>{row.is_active ? "Active" : "Inactive"}</span> : undefined,
   }));
+  if (resource === "semesters" && managingSemester) {
+    return <SemesterSubjectsPage semester={managingSemester} onBack={() => setManagingSemester(null)} />;
+  }
+  if (resource === "semesters") {
+    columns.push({
+      key: "manage_subjects",
+      label: "Manage Subjects",
+      render: (row) => <button className="text-button" onClick={() => setManagingSemester(row)}>Manage Subjects</button>,
+    });
+  }
   return <>
     <PageHeader eyebrow="APP SETTINGS" title={config.title} description={config.description} action={<button className="button primary" onClick={() => startEdit()}>＋ Add {config.title.replace(/s$/, "")}</button>} />
     <ErrorMessage>{error || data.error || departments.error || courses.error || degrees.error || years.error || regulations.error}</ErrorMessage>
@@ -915,6 +1099,7 @@ function ProfilePage({ kind, addOnly = false, onNavigate }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState(addOnly ? {} : null);
+  const [managingStaff, setManagingStaff] = useState(null);
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const data = usePagedRows(resource, key, query, page);
@@ -941,6 +1126,9 @@ function ProfilePage({ kind, addOnly = false, onNavigate }) {
     try { await send(`${resource}/${row.id}`, "DELETE"); await data.reload(); }
     catch (issue) { setFormError(issue.message); }
   }
+  if (isStaff && managingStaff) {
+    return <StaffSubjectsPage staffMember={managingStaff} onBack={() => setManagingStaff(null)} />;
+  }
   if (editing !== null) {
     return <>
       <ProfileForm kind={kind} initial={editing} onSave={save} onCancel={() => {
@@ -951,9 +1139,9 @@ function ProfilePage({ kind, addOnly = false, onNavigate }) {
     </>;
   }
   const columns = isStaff ? [
-    { key: "image_data_url", label: "Image", render: (row) => row.image_data_url ? <img className="table-avatar" src={row.image_data_url} alt="" /> : "—" },
-    { key: "employee_no", label: "Staff No" }, { key: "display_name", label: "Staff" },
-    { key: "designation_name", label: "Designation" }, { key: "department_name", label: "Department" },
+    { key: "employee_no", label: "Staff ID" }, { key: "display_name", label: "Staff Name" },
+    { key: "department_name", label: "Department" },
+    { key: "manage_subjects", label: "Manage Subjects", render: (row) => <button className="text-button" onClick={() => setManagingStaff(row)}>Manage Subjects</button> },
   ] : [
     { key: "student_no", label: "Student ID" }, { key: "display_name", label: "Student" },
     { key: "academic_program", label: "Course - Degree - Year", render: (row) => [row.course_name, row.degree_name, row.year_name].filter(Boolean).join(" - ") || "—" },
@@ -1855,8 +2043,8 @@ export default function App() {
   else if (activePage === "staff-attendance-entry") content = <StaffAttendancePage view="entry" />;
   else if (activePage === "staff-attendance-view") content = <StaffAttendancePage view="view" />;
   else if (activePage === "staff-attendance-report") content = <StaffAttendancePage view="report" />;
-  else if (activePage === "staff-sem-allocation") content = <AllocationPage type="semester" />;
-  else if (activePage === "staff-subject-allocation") content = <AllocationPage type="subject" />;
+  else if (activePage === "staff-sem-allocation") content = <StaffSemesterAllocationPage />;
+  else if (activePage === "staff-subject-allocation") content = <StaffSubjectDirectoryPage />;
   else if (activePage === "grading-systems") content = <GradingSystemsPage />;
   else if (activePage === "exams-list") content = <ExamsPage />;
   else if (activePage === "exam-schedule") content = <ExamsPage />;

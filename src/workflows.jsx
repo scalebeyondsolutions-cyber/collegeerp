@@ -181,6 +181,84 @@ export function AllocationPage({ type }) {
   </>;
 }
 
+export function StaffSemesterAllocationPage() {
+  const [academicYearId, setAcademicYearId] = useState("");
+  const [editing, setEditing] = useState(null);
+  const [staffId, setStaffId] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const years = useData("academic/academic-years?options=1", "academic-years");
+  const staff = useData("academic/options/staff", "staff");
+  const semesters = useData(
+    `academic/semester-staff-roles?academic_year_id=${academicYearId}`,
+    "semesters",
+    Boolean(academicYearId),
+  );
+  useEffect(() => {
+    if (academicYearId || !years.rows.length) return;
+    const activeYear = years.rows.find((row) => row.is_active) || years.rows[0];
+    setAcademicYearId(String(activeYear.id));
+  }, [academicYearId, years.rows]);
+
+  function manage(row, role) {
+    setEditing({ semester: row, role });
+    setStaffId(String(role === "incharge" ? row.incharge_staff_id || "" : row.placement_coordinator_staff_id || ""));
+    setError("");
+  }
+  async function save(event) {
+    event.preventDefault();
+    if (!editing) return;
+    setBusy(true);
+    setError("");
+    try {
+      await send("academic/semester-staff-roles", "POST", {
+        academic_year_id: Number(academicYearId),
+        semester_id: Number(editing.semester.semester_id),
+        role: editing.role,
+        staff_id: staffId ? Number(staffId) : null,
+      });
+      setEditing(null);
+      await semesters.reload();
+    } catch (issue) { setError(issue.message); }
+    finally { setBusy(false); }
+  }
+
+  const title = editing?.role === "incharge" ? "Manage Incharge" : "Manage Placement Coordinator";
+  const semesterLabel = editing
+    ? [editing.semester.course_name, editing.semester.degree_name, editing.semester.year_name, editing.semester.semester_name].join(" · ")
+    : "";
+  return <>
+    <Header eyebrow="APP SETTINGS" title="Staff Semester Allocation" description="Assign one incharge and one placement coordinator to each semester for an academic year." />
+    <ErrorText>{error || years.error || staff.error || semesters.error}</ErrorText>
+    <div className="workflow-filter">
+      <Select label="Academic Year" value={academicYearId} onChange={(value) => { setAcademicYearId(value); setEditing(null); setError(""); }} required options={years.rows.map((row) => ({ value: row.id, label: row.name }))} />
+    </div>
+    {editing && <form className="editor workflow-form" onSubmit={save}>
+      <div className="editor-title"><strong>{title}</strong><button type="button" className="icon-button" aria-label="Close assignment" onClick={() => setEditing(null)}>×</button></div>
+      <p className="muted">{semesterLabel}</p>
+      <div className="workflow-fields">
+        <Select label="Staff" value={staffId} onChange={setStaffId} placeholder="No staff assigned" options={staff.rows.map((row) => ({
+          value: row.id,
+          label: `${row.first_name} ${row.last_name} (${row.employee_no})`,
+        }))} />
+      </div>
+      <div className="editor-actions"><button type="button" className="button secondary" onClick={() => setEditing(null)}>Cancel</button><button className="button primary" disabled={busy || staff.loading || semesters.loading}>{busy ? "Saving…" : "Save Assignment"}</button></div>
+    </form>}
+    {semesters.loading ? <section className="panel"><p className="loading">Loading semesters…</p></section> : semesters.error
+      ? <section className="panel"><div className="empty-state"><strong>Semester list unavailable</strong><p>Change the academic year to retry.</p></div></section>
+      : <Table rows={semesters.rows} empty="No active semesters are configured for this college." columns={[
+      { key: "course_name", label: "Course" },
+      { key: "degree_name", label: "Degree" },
+      { key: "year_name", label: "Year" },
+      { key: "semester_name", label: "Semester" },
+      { key: "incharge_name", label: "Incharge" },
+      { key: "manage_incharge", label: "Manage Incharge", render: (row) => <button className="text-button" onClick={() => manage(row, "incharge")}>Manage Incharge</button> },
+      { key: "placement_coordinator_name", label: "Placement Coordinator" },
+      { key: "manage_placement_coordinator", label: "Manage Placement Coordinator", render: (row) => <button className="text-button" onClick={() => manage(row, "placement_coordinator")}>Manage Placement Coordinator</button> },
+    ]} />}
+  </>;
+}
+
 export function StudentAttendancePage({ view = "entry" }) {
   const [selected, setSelected] = useState(null);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
