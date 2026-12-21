@@ -293,8 +293,11 @@ test("student dashboard returns tenant-scoped details, published records, and li
     if (sql.includes("FROM students s") && sql.includes("WHERE s.id = ?")) {
       return [[{ id: 8, college_id: 9, parent_user_id: 21, student_no: "STU-08" }]];
     }
+    if (sql.includes("COUNT(*) AS total_days")) return [[{ total_days: 2, attended_days: 1 }]];
     if (sql.includes("FROM student_attendance")) return [[{ attendance_date: "2025-01-03", status: "Present" }]];
     if (sql.includes("FROM exam_marks m")) return [[{ exam_name: "Midterm", subject_name: "Maths" }]];
+    if (sql.includes("FROM club_activities a")) return [[{ activity_name: "Robotics workshop" }]];
+    if (sql.includes("FROM club_achievements a")) return [[{ title: "First prize" }]];
     if (sql.includes("s.parent_user_id = ?")) return [[{ id: 9, student_no: "STU-09" }]];
     throw new Error(`Unexpected SQL: ${sql}`);
   });
@@ -311,9 +314,11 @@ test("student dashboard returns tenant-scoped details, published records, and li
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.student.student_no, "STU-08");
   assert.equal(res.body.attendance[0].status, "Present");
+  assert.equal(res.body.attendance_summary.percentage, 50);
   assert.equal(res.body.marks[0].exam_name, "Midterm");
   assert.equal(res.body.siblings[0].student_no, "STU-09");
-  assert.equal(res.body.club_activities.configured, false);
+  assert.equal(res.body.club_activities.records[0].activity_name, "Robotics workshop");
+  assert.equal(res.body.club_achievements.records[0].title, "First prize");
   assert.equal(res.body.fees.configured, false);
   const detailCall = calls.find(({ sql }) => sql.includes("WHERE s.id = ?"));
   assert.deepEqual(detailCall.params, [8, 9]);

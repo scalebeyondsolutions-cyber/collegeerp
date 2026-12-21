@@ -375,6 +375,7 @@ test("notification listings and read updates are scoped to the signed-in user an
         name: "Parent", email: "parent@example.test", role_id: 5, is_active: 1,
         must_change_password: 0, role_name: "Parent", is_system_admin: 0,
       }]];
+      if (sql.startsWith("INSERT IGNORE INTO notifications")) return [{ affectedRows: 0 }];
       if (sql.includes("FROM notifications WHERE") && sql.includes("ORDER BY")) {
         return [[{ id: 7, title: "Student absence", is_read: 0 }]];
       }
@@ -392,7 +393,13 @@ test("notification listings and read updates are scoped to the signed-in user an
     "GET",
   );
   assert.equal(getResponse.body.unread_count, 1);
-  assert.deepEqual(calls[1].params, [4, 21]);
+  assert.deepEqual(calls.find((call) => call.sql.includes("FROM notifications WHERE") && call.sql.includes("ORDER BY")).params, [4, 21]);
+  const reminderQueries = calls.filter((call) => call.sql.startsWith("INSERT IGNORE INTO notifications"));
+  assert.equal(reminderQueries.length, 5);
+  assert.ok(reminderQueries.some((call) => call.sql.includes("FROM exam_schedules")));
+  assert.ok(reminderQueries.some((call) => call.sql.includes("FROM club_activities")));
+  assert.ok(reminderQueries.some((call) => call.sql.includes("s.date_of_birth")));
+  assert.ok(reminderQueries.some((call) => call.sql.includes("FROM classroom_work_items")));
 
   const readResponse = response();
   await handleNotificationRoutes(
@@ -406,7 +413,7 @@ test("notification listings and read updates are scoped to the signed-in user an
   assert.deepEqual(update.params, [7, 4, 21]);
 });
 
-test("student attendance cards aggregate each semester and honor the selected academic year", async () => {
+test("student attendance cards group classes by semester and honor the selected academic year", async () => {
   const token = createSession({ id: 21 });
   let groupQuery = "";
   let groupParams = [];
@@ -425,7 +432,8 @@ test("student attendance cards aggregate each semester and honor the selected ac
         return [[{
           academic_year_id: 7, academic_year: "2025-26", start_date: "2025-06-01",
           end_date: "2026-05-31", course_name: "BSc", degree_name: "Computer Science",
-          year_name: "Year 1", semester_name: "Semester 1", student_count: 24,
+          year_name: "Year 1", semester_name: "Semester 1", class_name: "Class A",
+          section: "A", student_count: 24,
         }]];
       }
       throw new Error(`Unexpected SQL: ${sql}`);
@@ -440,10 +448,53 @@ test("student attendance cards aggregate each semester and honor the selected ac
     "GET",
   );
   assert.equal(res.body.groups[0].label, "BSc - Computer Science - Year 1 - Semester 1");
+  assert.equal(res.body.groups[0].class_name, "Class A");
   assert.deepEqual(groupParams, [4, 7]);
   assert.match(groupQuery, /s\.academic_year_id = \?/);
-  assert.doesNotMatch(groupQuery, /GROUP BY[^]*s\.class_name/);
+  assert.match(groupQuery, /GROUP BY[^]*s\.class_name, s\.section/);
   assert.doesNotMatch(groupQuery, /s\.class_name <> ''|s\.section <> ''/);
+});
+
+test("staff attendance semester cards use allocated classes, not subject-only scopes", async () => {
+  const token = createSession({ id: 31 });
+  let groupQuery = "";
+  const db = {
+    async execute(sql) {
+      if (sql.includes("SELECT u.id, u.organization_id")) return [[{
+        id: 31, organization_id: 3, college_id: 4, username: "staff.demo",
+        name: "Staff", email: "staff@example.test", role_id: 6,
+        is_active: 1, must_change_password: 0, role_name: "Teacher",
+        is_system_admin: 0,
+      }]];
+      if (sql.includes("FROM roles_pages rp")) return [[{ allowed: 1 }]];
+      if (sql.includes("SELECT id FROM staff WHERE")) return [[{ id: 15 }]];
+      if (sql.includes("SELECT\n       (SELECT COUNT(*) FROM staff_semester_allocations")) {
+        return [[{ semester_count: 1, subject_count: 0, semester_subject_count: 0 }]];
+      }
+      if (sql.includes("SELECT s.academic_year_id, ay.name AS academic_year")) {
+        groupQuery = sql;
+        return [[{
+          academic_year_id: 7, academic_year: "2025-26", start_date: "2025-06-01",
+          end_date: "2026-05-31", course_name: "BSc", degree_name: "Computer Science",
+          year_name: "Year 1", semester_name: "Semester 1", class_name: "Class A",
+          section: "A", student_count: 24,
+        }]];
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+  const res = response();
+  await handleAttendanceRoutes(
+    db,
+    { headers: { cookie: `collegeerp_session=${token}` }, url: "/api/attendance/staff-student-groups?academic_year_id=7", method: "GET" },
+    res,
+    ["staff-student-groups"],
+    "GET",
+  );
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.groups[0].class_name, "Class A");
+  assert.match(groupQuery, /FROM staff_semester_allocations sa/);
+  assert.doesNotMatch(groupQuery, /AND 1 = 0/);
 });
 
 test("staff attendance month view can list the whole active staff roster without a staff filter", async () => {

@@ -23,6 +23,7 @@ import {
   StudentClubsPage,
   StudentClubActivitiesPage,
 } from "./clubs.jsx";
+import MessagesPage from "./messages.jsx";
 
 function ErrorMessage({ children }) {
   return children ? <div className="alert" role="alert">{children}</div> : null;
@@ -1216,6 +1217,7 @@ function ViewStudentsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [selectedId, setSelectedId] = useState(null);
+  const [detailTab, setDetailTab] = useState("attendance");
   const [dashboard, setDashboard] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
@@ -1298,7 +1300,7 @@ function ViewStudentsPage() {
       ["Status", student.status], ["Hostel", student.is_hostel ? "Yes" : "No"], ["Transport", student.is_transport ? "Yes" : "No"],
     ] : [];
     return <>
-      <PageHeader eyebrow="STUDENT PROFILE" title={student ? `${student.first_name || student.name} ${student.last_name || ""}`.trim() : "Student details"} description={student ? `Student ID ${student.student_no}` : "Loading the selected student profile."} action={<button className="button secondary" onClick={() => setSelectedId(null)}>← Back to students</button>} />
+      <PageHeader eyebrow="STUDENT PROFILE" title={student ? `${student.first_name || student.name} ${student.last_name || ""}`.trim() : "Student details"} description={student ? `Student ID ${student.student_no}` : "Loading the selected student profile."} action={<button className="button secondary" onClick={() => { setSelectedId(null); setDetailTab("attendance"); }}>← Back to students</button>} />
       <ErrorMessage>{detailError}</ErrorMessage>
       {detailLoading && <section className="panel"><p className="loading">Loading student details…</p></section>}
       {student && <>
@@ -1310,7 +1312,13 @@ function ViewStudentsPage() {
           <h2>Student Information</h2>
           <dl className="student-detail-fields">{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value === null || value === undefined || value === "" ? "—" : String(value)}</dd></div>)}</dl>
         </section>
-        <section className="panel student-detail-section">
+        <div className="student-detail-tabs" role="tablist" aria-label="Student activity details">
+          {[["attendance", "Attendance"], ["clubs", "Club Activities"], ["marksheet", "Marksheet"]].map(([tab, label]) => <button
+            type="button" role="tab" aria-selected={detailTab === tab} className={detailTab === tab ? "active" : ""}
+            key={tab} onClick={() => setDetailTab(tab)}
+          >{label}</button>)}
+        </div>
+        {detailTab === "marksheet" && <section className="panel student-detail-section" role="tabpanel">
           <h2>Marksheet</h2>
           <DataTable columns={[
             { key: "exam_name", label: "Exam" }, { key: "academic_year_name", label: "Academic Year" },
@@ -1319,19 +1327,35 @@ function ViewStudentsPage() {
             { key: "total_marks", label: "Maximum Mark" }, { key: "result", label: "Result" },
             { key: "remarks", label: "Remarks" },
           ]} rows={dashboard?.marks || []} emptyText="No published marks are available for this student." />
-        </section>
-        <section className="panel student-detail-section">
+        </section>}
+        {detailTab === "attendance" && <section className="panel student-detail-section" role="tabpanel">
           <h2>Attendance <span className="muted">(most recent 30 marked days)</span></h2>
+          <p className="student-attendance-summary">
+            Attendance percentage: <strong>{dashboard?.attendance_summary?.percentage ?? 0}%</strong>
+            <span>{dashboard?.attendance_summary?.attended_days ?? 0} of {dashboard?.attendance_summary?.total_days ?? 0} marked days</span>
+          </p>
           <DataTable columns={[
             { key: "attendance_date", label: "Date" }, { key: "status", label: "Attendance" },
           ]} rows={dashboard?.attendance || []} emptyText="No attendance has been marked for this student." />
-        </section>
-        <section className="panel student-detail-section">
-          <h2>Club Activities</h2>
+        </section>}
+        {detailTab === "clubs" && <section className="panel student-detail-section" role="tabpanel">
+          <h2>Club Activities &amp; Achievements</h2>
           {dashboard?.club_activities?.configured
-            ? <DataTable columns={[{ key: "activity_name", label: "Activity" }]} rows={dashboard.club_activities.records} emptyText="No club activities found." />
+            ? <DataTable columns={[
+              { key: "activity_name", label: "Activity" }, { key: "club_name", label: "Club" },
+              { key: "activity_type", label: "Type" }, { key: "activity_date", label: "Date" },
+              { key: "venue", label: "Venue" }, { key: "registration_status", label: "Registration" },
+            ]} rows={dashboard.club_activities.records} emptyText="No club activities found." />
             : <p className="muted">Club activity records are not configured in this workspace yet.</p>}
-        </section>
+          <h3 className="student-detail-subheading">Achievements</h3>
+          {dashboard?.club_achievements?.configured
+            ? <DataTable columns={[
+              { key: "title", label: "Achievement" }, { key: "club_name", label: "Club" },
+              { key: "category", label: "Category" }, { key: "competition_name", label: "Competition" },
+              { key: "achievement_date", label: "Date" }, { key: "awarding_organization", label: "Awarded By" },
+            ]} rows={dashboard.club_achievements.records} emptyText="No club achievements found." />
+            : <p className="muted">Club achievement records are not configured in this workspace yet.</p>}
+        </section>}
         <section className="panel student-detail-section">
           <h2>Fees</h2>
           {dashboard?.fees?.configured
@@ -2301,6 +2325,35 @@ function NotificationBell({ enabled }) {
   </div>;
 }
 
+function NotificationsPage() {
+  const data = useRecords("notifications", "notifications");
+  const [busy, setBusy] = useState(false);
+  async function markRead(id = null) {
+    setBusy(true);
+    try {
+      await send("notifications/read", "POST", id ? { notification_id: id } : {});
+      await data.reload();
+    } catch (issue) {
+      data.setError(issue.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <>
+    <PageHeader eyebrow="PORTAL" title="Notifications" description="Attendance, coursework, club, exam, and message updates." action={
+      <button className="button secondary" onClick={() => markRead()} disabled={busy}>Mark all read</button>
+    } />
+    <ErrorMessage>{data.error}</ErrorMessage>
+    {data.loading ? <section className="panel"><p className="loading">Loading notifications…</p></section>
+      : !data.rows.length ? <section className="panel"><EmptyState title="You’re all caught up" text="New updates will appear here." /></section>
+        : <section className="portal-notifications">{data.rows.map((item) => <article key={item.id} className={`portal-notification-card ${item.is_read ? "" : "unread"}`}>
+          <div className="portal-notification-heading"><strong>{item.title}</strong><span>{item.notification_type.replaceAll("_", " ")}</span></div>
+          <p>{item.message}</p><small>{new Date(item.created_at).toLocaleString()}</small>
+          {!item.is_read && <button className="text-button" type="button" onClick={() => markRead(item.id)} disabled={busy}>Mark as read</button>}
+        </article>)}</section>}
+  </>;
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [menu, setMenu] = useState([]);
@@ -2429,6 +2482,9 @@ export default function App() {
   else if (activePage === "student-my-exam-timetable") content = <StudentExamsPage />;
   else if (activePage === "staff-my-exam-timetable") content = <StaffExamsPage />;
   else if (activePage === "student-my-marksheet") content = <StudentMarksheetPage />;
+  else if (activePage === "student-notifications" || activePage === "staff-notifications") content = <NotificationsPage />;
+  else if (activePage === "teacher-message") content = <MessagesPage audience="student" />;
+  else if (activePage === "student-message") content = <MessagesPage audience="staff" />;
   else if (activePage === "student-my-assignments") content = <StudentClassroomPage key={activePage} type="assignment" />;
   else if (activePage === "student-my-notes") content = <StudentClassroomPage key={activePage} type="note" />;
   else if (activePage === "student-my-activities") content = <StudentClassroomPage key={activePage} type="activity" />;

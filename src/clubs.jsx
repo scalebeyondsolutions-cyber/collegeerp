@@ -19,7 +19,7 @@ function TextInput({ label, value, onChange, type = "text", ...props }) {
 
 function Select({ label, value, onChange, options, placeholder = "Select", required = false, disabled = false }) {
   return <label className="field"><span>{label}</span><select value={value ?? ""} required={required} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
-    {!required && <option value="">{placeholder}</option>}
+    <option value="">{placeholder}</option>
     {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
   </select></label>;
 }
@@ -363,6 +363,11 @@ export function ClubActivitiesPage({ audience = "admin" }) {
     api(`${prefix}/clubs`).then((result) => { if (active) setClubs(result.clubs || []); }).catch((issue) => { if (active) setError(issue.message); });
     return () => { active = false; };
   }, [prefix]);
+  useEffect(() => {
+    if (formOpen && !editing && !form.club_id && clubs.length === 1) {
+      setForm((current) => ({ ...current, club_id: String(clubs[0].id) }));
+    }
+  }, [clubs, editing, form.club_id, formOpen]);
   useEffect(() => {
     let active = true;
     api(`${prefix}/activities?${query}`).then((result) => {

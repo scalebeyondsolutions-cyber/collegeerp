@@ -22,6 +22,7 @@ import { handleExamRoutes } from "../lib/exams.js";
 import { handlePortalRoutes } from "../lib/portal.js";
 import { handleClassroomRoutes } from "../lib/classroom.js";
 import { handleClubRoutes } from "../lib/clubs.js";
+import { handleMessageRoutes } from "../lib/messages.js";
 
 export const routePath = (req) => {
   const url = new URL(req.url, "http://localhost");
@@ -109,8 +110,10 @@ async function login(db, req, res) {
     json(res, 401, { error: "Email or password is incorrect." });
     return;
   }
-  json(res, 200, { user: publicUser(user) }, {
-    "Set-Cookie": sessionCookie(createSession(user)),
+  const token = createSession(user);
+  const isMobile = String(req.headers["x-client-type"] || "").toLowerCase() === "mobile";
+  json(res, 200, isMobile ? { user: publicUser(user), token } : { user: publicUser(user) }, {
+    "Set-Cookie": sessionCookie(token),
   });
 }
 
@@ -512,6 +515,18 @@ async function dataRoutes(db, req, res, parts, method) {
 }
 
 export default async function handler(req, res) {
+  if (req.method === "OPTIONS") {
+    res.statusCode = 204;
+    res.setHeader("Access-Control-Allow-Origin", req.headers.origin || "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Active-Student-Id, X-Client-Type");
+    res.end();
+    return;
+  }
+  if (String(req.headers["x-client-type"] || "").toLowerCase() === "mobile" || req.headers.origin) {
+    res.setHeader("Access-Control-Allow-Origin", req.headers.origin || "*");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Active-Student-Id, X-Client-Type");
+  }
   try {
     const db = getPool();
     const parts = routePath(req);
@@ -538,6 +553,7 @@ export default async function handler(req, res) {
     }
     if (parts[0] === "attendance") return await handleAttendanceRoutes(db, req, res, parts.slice(1), method);
     if (parts[0] === "notifications") return await handleNotificationRoutes(db, req, res, parts.slice(1), method);
+    if (parts[0] === "messages") return await handleMessageRoutes(db, req, res, parts.slice(1), method);
     if (parts[0] === "exams") return await handleExamRoutes(db, req, res, parts.slice(1), method);
     if (parts[0] === "portal") return await handlePortalRoutes(db, req, res, parts.slice(1), method);
     if (parts[0] === "classroom") return await handleClassroomRoutes(db, req, res, parts, method);

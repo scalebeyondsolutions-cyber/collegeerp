@@ -89,6 +89,30 @@ button { cursor: pointer; }
 .notification-item small, .notification-empty, .notification-error { color: #8791a3; font-size: 9px; }
 .notification-empty, .notification-error { padding: 15px 5px; }
 .notification-error { color: #bd3935; }
+.portal-notifications { display: grid; gap: 12px; }
+.portal-notification-card { padding: 16px 18px; border: 1px solid var(--line); border-radius: 9px; background: #fff; box-shadow: 0 2px 6px #26365c05; }
+.portal-notification-card.unread { border-left: 3px solid #5368d3; background: #f8f9ff; }
+.portal-notification-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.portal-notification-heading strong { color: #293248; font-size: 13px; }
+.portal-notification-heading span { padding: 4px 7px; border-radius: 12px; color: #5368d3; background: #eef0ff; font-size: 9px; text-transform: capitalize; }
+.portal-notification-card p { margin: 8px 0; color: #59657a; font-size: 11px; line-height: 1.5; }
+.portal-notification-card > small { display: block; margin-bottom: 8px; color: #8791a3; font-size: 9px; }
+.messages-layout { display: grid; grid-template-columns: minmax(210px, 280px) minmax(0, 1fr); min-height: 520px; padding: 0; overflow: hidden; }
+.messages-contacts { padding: 16px; border-right: 1px solid var(--line); }
+.messages-contacts h2 { margin: 0 0 12px; color: #293248; font: 700 14px Manrope, sans-serif; }
+.messages-contact { display: grid; width: 100%; gap: 5px; margin: 0 0 7px; padding: 11px; border: 1px solid transparent; border-radius: 7px; color: #59657a; background: transparent; text-align: left; }
+.messages-contact.selected { border-color: #dce1ff; background: #f5f6ff; }
+.messages-contact strong { color: #354158; font-size: 11px; }
+.messages-contact span, .messages-contact small { color: #8791a3; font-size: 9px; }
+.messages-contact small { color: #5368d3; }
+.messages-thread { display: flex; min-width: 0; flex-direction: column; }
+.messages-history { display: flex; min-height: 400px; max-height: 560px; flex: 1; flex-direction: column; gap: 10px; padding: 18px; overflow-y: auto; }
+.message-bubble { align-self: flex-start; max-width: min(78%, 560px); padding: 10px 12px; border-radius: 9px 9px 9px 2px; color: #3c465b; background: #f1f3f8; }
+.message-bubble.mine { align-self: flex-end; border-radius: 9px 9px 2px 9px; color: #fff; background: #5368d3; }
+.message-bubble p { margin: 0 0 5px; font-size: 11px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-bubble small { opacity: .7; font-size: 8px; }
+.messages-compose { display: flex; align-items: flex-end; gap: 10px; padding: 13px; border-top: 1px solid var(--line); }
+.messages-compose textarea { min-width: 0; flex: 1; resize: vertical; padding: 9px; border: 1px solid var(--line); border-radius: 7px; font: inherit; font-size: 11px; }
 .attendance-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; min-height: 0; padding: 1px; background: var(--line); }
 .calendar-weekday { padding: 12px 8px; color: #7d8799; background: #fafbfc; font-size: 10px; text-align: center; }
 .calendar-day { min-height: 92px; display: flex; flex-direction: column; gap: 7px; padding: 9px; background: #fff; color: #39445a; font-size: 10px; }
@@ -403,6 +427,13 @@ button.workflow-card:hover { border-color: #b9c3fa; box-shadow: 0 6px 18px #2636
 .student-detail-identity h2, .student-detail-section h2 { margin: 0 0 7px; color: #293248; font: 700 16px Manrope, sans-serif; }
 .student-detail-identity p { margin: 0; color: #7e899d; font-size: 11px; }
 .student-detail-section { margin-bottom: 15px; padding: 18px; }
+.student-attendance-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 12px 0; color: #59657a; font-size: 11px; }
+.student-attendance-summary strong { color: #3448a5; font-size: 16px; }
+.student-attendance-summary span { color: #8791a3; font-size: 10px; }
+.student-detail-subheading { margin: 20px 0 10px; color: #293248; font: 700 13px Manrope, sans-serif; }
+.student-detail-tabs { display: flex; gap: 4px; margin: 8px 0 12px; border-bottom: 1px solid var(--line); }
+.student-detail-tabs button { padding: 10px 13px; border: 0; border-bottom: 2px solid transparent; color: #748096; background: transparent; font-size: 10px; font-weight: 600; }
+.student-detail-tabs button.active { border-bottom-color: #5368d3; color: #3448a5; }
 .student-detail-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px 18px; margin: 15px 0 0; }
 .student-detail-fields > div { min-width: 0; }
 .student-detail-fields dt { margin-bottom: 4px; color: #8791a3; font-size: 9px; font-weight: 700; text-transform: uppercase; }
@@ -469,6 +500,13 @@ button.workflow-card:hover { border-color: #b9c3fa; box-shadow: 0 6px 18px #2636
   .attendance-times { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .student-switch-button span { display: none; }
   .active-student-label { display: none; }
+}
+
+@media (max-width: 680px) {
+  .messages-layout { grid-template-columns: minmax(0, 1fr); }
+  .messages-contacts { max-height: 210px; overflow-y: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .messages-history { min-height: 300px; }
+  .messages-compose { align-items: stretch; flex-direction: column; }
 }
 
 @media print {

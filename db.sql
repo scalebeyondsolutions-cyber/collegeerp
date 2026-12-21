@@ -634,11 +634,32 @@ CREATE TABLE IF NOT EXISTS notifications (
   notification_type VARCHAR(40) NOT NULL,
   title VARCHAR(160) NOT NULL,
   message VARCHAR(1000) NOT NULL,
+  event_key VARCHAR(190) NULL,
   is_read BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY ix_notifications_recipient (college_id, recipient_user_id, is_read, created_at),
+  UNIQUE KEY uq_notifications_event (college_id, recipient_user_id, event_key),
   CONSTRAINT fk_notifications_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE CASCADE,
   CONSTRAINT fk_notifications_user FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS student_staff_messages (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  college_id BIGINT UNSIGNED NOT NULL,
+  student_id BIGINT UNSIGNED NOT NULL,
+  staff_id BIGINT UNSIGNED NOT NULL,
+  sender_user_id BIGINT UNSIGNED NOT NULL,
+  recipient_user_id BIGINT UNSIGNED NOT NULL,
+  body VARCHAR(3000) NOT NULL,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY ix_student_staff_messages_thread (college_id, student_id, staff_id, created_at),
+  KEY ix_student_staff_messages_recipient (college_id, recipient_user_id, is_read, created_at),
+  CONSTRAINT fk_student_staff_messages_college FOREIGN KEY (college_id) REFERENCES colleges(id) ON DELETE CASCADE,
+  CONSTRAINT fk_student_staff_messages_student FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
+  CONSTRAINT fk_student_staff_messages_staff FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE CASCADE,
+  CONSTRAINT fk_student_staff_messages_sender FOREIGN KEY (sender_user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_student_staff_messages_recipient FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS grading_systems (
@@ -1192,7 +1213,7 @@ JOIN (
   UNION ALL SELECT 'student-portal', 'My Club Activities', 'student-my-club-activities', 85
   UNION ALL SELECT 'student-portal', 'My Club Achievements', 'student-my-club-achievements', 86
   UNION ALL SELECT 'student-portal', 'Notifications', 'student-notifications', 90
-  UNION ALL SELECT 'student-portal', 'Teacher Message', 'teacher-message', 100
+  UNION ALL SELECT 'student-portal', 'Staff Messages', 'teacher-message', 100
   UNION ALL SELECT 'staff-portal', 'My Attendance', 'staff-my-attendance', 10
   UNION ALL SELECT 'staff-portal', 'My Time Table', 'staff-my-time-table', 20
   UNION ALL SELECT 'staff-portal', 'Assign Marks', 'assign-marks', 30
@@ -1206,7 +1227,7 @@ JOIN (
   UNION ALL SELECT 'staff-portal', 'Club Attendance', 'staff-club-attendance', 105
   UNION ALL SELECT 'staff-portal', 'Club Achievements', 'staff-club-achievements', 108
   UNION ALL SELECT 'staff-portal', 'Notifications', 'staff-notifications', 110
-  UNION ALL SELECT 'staff-portal', 'Student Message', 'student-message', 120
+  UNION ALL SELECT 'staff-portal', 'Student Messages', 'student-message', 120
 ) seed ON seed.module_slug = m.slug;
 
 UPDATE pages SET name = 'Activities' WHERE slug = 'activity';

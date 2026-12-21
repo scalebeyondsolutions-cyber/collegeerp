@@ -10,11 +10,13 @@ For an existing/original installation, do not import `db.sql` as an upgrade. Bac
 
 After the applicable migrations above, run [`database/upgrade-semester-assignments.sql`](./database/upgrade-semester-assignments.sql) once to enable semester subject mapping, staff subject assignments, and semester staff roles. Run [`database/upgrade-attendance-notifications.sql`](./database/upgrade-attendance-notifications.sql) once to add the current academic year, move semester subject allocation into App Settings, and enable attendance notifications. Then run [`database/upgrade-classroom-work.sql`](./database/upgrade-classroom-work.sql) once to add staff assignments, activities, notes, student submissions, and their portal pages.
 
-Run [`database/upgrade-exam-workflow.sql`](./database/upgrade-exam-workflow.sql) once on existing installations to add exam dates/types, grade points/descriptions, and separate mark-submission status. Fresh installations using `db.sql` already include these fields.
+Run [`database/upgrade-exam-workflow.sql`](./database/upgrade-exam-workflow.sql) once on existing installations to add exam dates/types, grade points/descriptions, and separate mark-submission status. If Staff Portal → My Exam displays the schema-missing error, back up the database and verify the applicable existing-install migration sequence above has completed, including this script. Fresh installations using `db.sql` already include these fields.
 
 Run [`database/upgrade-timetable-workflow.sql`](./database/upgrade-timetable-workflow.sql) once on existing installations after the academic management and semester-assignment migrations. It adds session-aware period timings and the draft/published timetable model while retaining legacy timetable rows. Fresh installations using `db.sql` already include these fields and tables.
 
 Run [`database/upgrade-club-management.sql`](./database/upgrade-club-management.sql) once on existing installations to add clubs, coordinator assignments, memberships, activities and registrations, meeting attendance, achievements, supporting files, and their portal pages. Fresh installations using `db.sql` already include the club tables and pages.
+
+Run [`database/upgrade-portal-messages.sql`](./database/upgrade-portal-messages.sql) once on existing installations after the attendance, classroom, exam, and club upgrades. It enables student/staff messaging and notification event de-duplication. Fresh installations using `db.sql` already include these tables and columns.
 
 Run [`database/upgrade-certificate-pages.sql`](./database/upgrade-certificate-pages.sql) once on existing installations to add the Certificate module and its five navigation pages. Enable the module for the organization and college, then grant page access to the appropriate roles. These pages currently use the standard unconfigured-page view.
 

@@ -133,6 +133,7 @@ test("students can resubmit rejected work but cannot submit again while awaiting
       if (sql.startsWith("SELECT id FROM classroom_work_items")) return [[{ id: 88 }]];
       if (sql.startsWith("SELECT status FROM classroom_work_submissions")) return [[{ status: "Rejected" }]];
       if (sql.startsWith("UPDATE classroom_work_submissions")) return [{ affectedRows: 1 }];
+      if (sql.startsWith("INSERT INTO notifications")) return [{ affectedRows: 1 }];
       throw new Error(`Unexpected SQL in test: ${sql}`);
     },
   };

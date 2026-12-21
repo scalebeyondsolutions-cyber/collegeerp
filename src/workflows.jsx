@@ -424,9 +424,11 @@ export function StudentAttendancePage({ view = "entry", staff = false }) {
     <Cards
       rows={groups.rows}
       onSelect={setSelected}
-      secondary={(row) => `${row.student_count} students`}
+      secondary={(row) => `Class ${row.class_name} · Section ${row.section} · ${row.student_count} students`}
       emptyTitle="No semesters to show"
-      emptyText="Assign active students to an academic year and semester to enable attendance."
+      emptyText={staff
+        ? "Add this staff member to a class on the Staff Semester Allocation page to enable attendance."
+        : "Assign active students to an academic year and semester to enable attendance."}
     />
   </>;
 }
