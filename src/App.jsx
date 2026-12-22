@@ -24,6 +24,7 @@ import {
   StudentClubActivitiesPage,
 } from "./clubs.jsx";
 import MessagesPage from "./messages.jsx";
+import { courseLabel } from "./academic-labels.js";
 
 function ErrorMessage({ children }) {
   return children ? <div className="alert" role="alert">{children}</div> : null;
@@ -714,10 +715,10 @@ function CatalogPage({ resource }) {
   function textField(key, label, type = "text", required = false) {
     return <Field key={key} label={label} type={type} value={form[key] ?? ""} onChange={(value) => setForm({ ...form, [key]: value })} required={required} />;
   }
-  function selectField(key, label, options, required = false, onChange = null) {
+  function selectField(key, label, options, required = false, onChange = null, optionLabel = null) {
     return <SelectField key={key} label={label} value={form[key] ?? ""} onChange={(value) => {
       setForm({ ...form, [key]: value, ...(onChange || {}) });
-    }} options={options.map((item) => ({ value: item.id, label: item.name }))} required={required} />;
+    }} options={options.map((item) => ({ value: item.id, label: optionLabel ? optionLabel(item) : item.name }))} required={required} />;
   }
   const academicDepartments = departments.rows.filter((department) => department.type === "Academic");
   const columns = config.columns.map(([key, label]) => ({
@@ -752,16 +753,16 @@ function CatalogPage({ resource }) {
           <label className="field"><span>Description</span><textarea value={form.description || ""} onChange={(event) => setForm({ ...form, description: event.target.value })} rows="3" /></label>
         </>}
         {resource === "degrees" && <>
-          {selectField("course_id", "Course", courses.rows, true)}
+          {selectField("course_id", "Course", courses.rows, true, null, courseLabel)}
           {textField("name", "Degree", "text", true)}
         </>}
         {resource === "years" && <>
-          {selectField("course_id", "Course", courses.rows, true, { degree_id: "" })}
+          {selectField("course_id", "Course", courses.rows, true, { degree_id: "" }, courseLabel)}
           {selectField("degree_id", "Degree", degrees.rows.filter((item) => Number(item.course_id) === Number(form.course_id)), true)}
           {textField("name", "Year", "text", true)}
         </>}
         {resource === "semesters" && <>
-          {selectField("course_id", "Course", courses.rows, true, { degree_id: "", year_id: "" })}
+          {selectField("course_id", "Course", courses.rows, true, { degree_id: "", year_id: "" }, courseLabel)}
           {selectField("degree_id", "Degree", degrees.rows.filter((item) => Number(item.course_id) === Number(form.course_id)), true, { year_id: "" })}
           {selectField("year_id", "Year", years.rows.filter((item) => Number(item.course_id) === Number(form.course_id) && Number(item.degree_id) === Number(form.degree_id)), true)}
           {textField("name", "Semester", "text", true)}
@@ -849,7 +850,7 @@ function StudentPage({ addOnly = false }) {
       <Field label="Email" type="email" value={form.email} onChange={(email) => setForm({ ...form, email })} />
       <Field label="Class" value={form.class_name} onChange={(class_name) => setForm({ ...form, class_name })} />
       <Field label="Section" value={form.section} onChange={(section) => setForm({ ...form, section })} />
-      <SelectField label="Course" value={form.course_id} onChange={(course_id) => setForm({ ...form, course_id })} options={courses.map((course) => ({ value: course.id, label: `${course.code} · ${course.name}` }))} placeholder="No course assigned" />
+      <SelectField label="Course" value={form.course_id} onChange={(course_id) => setForm({ ...form, course_id })} options={courses.map((course) => ({ value: course.id, label: courseLabel(course) }))} placeholder="No course assigned" />
       <SelectField label="Status" value={form.status} onChange={(status) => setForm({ ...form, status })} options={[{ value: "Active", label: "Active" }, { value: "Inactive", label: "Inactive" }]} />
     </Editor>}
     {!addOnly && <section className="panel">{loading ? <p className="loading">Loading students…</p> : <DataTable columns={[
@@ -1072,7 +1073,7 @@ function ProfileForm({ kind, initial, onSave, onCancel, busy, error, setError })
           {academic("regulation_id", "Regulation", "regulations", regulations.rows)}
           {academic("academic_year_id", "Academic Year", "academic-years", academicYears.rows)}
           <SelectField label="Department" value={form.department_id ?? ""} onChange={(value) => setForm({ ...form, department_id: value, course_id: "", degree_id: "", course_year_id: "", semester_id: "" })} options={departments.rows.filter((row) => row.type === "Academic").map((row) => ({ value: row.id, label: row.name }))} />
-          <SelectField label="Course" value={form.course_id ?? ""} onChange={(value) => setForm({ ...form, course_id: value, degree_id: "", course_year_id: "", semester_id: "" })} options={courses.rows.filter((row) => Number(row.department_id) === Number(form.department_id)).map((row) => ({ value: row.id, label: row.name }))} />
+          <SelectField label="Course" value={form.course_id ?? ""} onChange={(value) => setForm({ ...form, course_id: value, degree_id: "", course_year_id: "", semester_id: "" })} options={courses.rows.filter((row) => Number(row.department_id) === Number(form.department_id)).map((row) => ({ value: row.id, label: courseLabel(row) }))} />
           <SelectField label="Degree" value={form.degree_id ?? ""} onChange={(value) => setForm({ ...form, degree_id: value, course_year_id: "", semester_id: "" })} options={degrees.rows.filter((row) => Number(row.course_id) === Number(form.course_id)).map((row) => ({ value: row.id, label: row.name }))} />
           <SelectField label="Year" value={form.course_year_id ?? ""} onChange={(value) => setForm({ ...form, course_year_id: value, semester_id: "" })} options={years.rows.filter((row) => Number(row.degree_id) === Number(form.degree_id)).map((row) => ({ value: row.id, label: row.name }))} />
           <SelectField label="Semester" value={form.semester_id ?? ""} onChange={(value) => update("semester_id", value)} options={semesters.rows.filter((row) => Number(row.year_id) === Number(form.course_year_id)).map((row) => ({ value: row.id, label: row.name }))} />
@@ -1389,7 +1390,7 @@ function ViewStudentsPage() {
     <ErrorMessage>{error}</ErrorMessage>
     <div className="student-view-filters">
       <SelectField label="Academic Year" value={filters.academic_year_id} onChange={(value) => updateFilter("academic_year_id", value)} options={options.academic_years.map((row) => ({ value: row.id, label: row.name }))} />
-      <SelectField label="Course" value={filters.course_id} onChange={(value) => updateFilter("course_id", value)} options={options.courses.map((row) => ({ value: row.id, label: row.name }))} />
+      <SelectField label="Course" value={filters.course_id} onChange={(value) => updateFilter("course_id", value)} options={options.courses.map((row) => ({ value: row.id, label: courseLabel(row) }))} />
       <SelectField label="Degree" value={filters.degree_id} onChange={(value) => updateFilter("degree_id", value)} options={degreeOptions.map((row) => ({ value: row.id, label: row.name }))} />
       <SelectField label="Year" value={filters.year_id} onChange={(value) => updateFilter("year_id", value)} options={yearOptions.map((row) => ({ value: row.id, label: row.name }))} />
       <SelectField label="Semester" value={filters.semester_id} onChange={(value) => updateFilter("semester_id", value)} options={semesterOptions.map((row) => ({ value: row.id, label: row.name }))} />
@@ -1839,7 +1840,10 @@ const TIMETABLE_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 function uniqueTimetableOptions(groups, key, label, filters = {}) {
   const options = new Map();
   groups.filter((group) => Object.entries(filters).every(([field, value]) => !value || String(group[field]) === String(value)))
-    .forEach((group) => options.set(String(group[key]), { value: String(group[key]), label: group[label] }));
+    .forEach((group) => options.set(String(group[key]), {
+      value: String(group[key]),
+      label: key === "course_id" ? courseLabel({ course_name: group[label], department_name: group.course_department_name }) : group[label],
+    }));
   return [...options.values()];
 }
 

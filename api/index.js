@@ -453,7 +453,9 @@ async function dataRoutes(db, req, res, parts, method) {
   if (resource === "courses") {
     if (method === "GET") {
       const [rows] = await db.execute(
-        "SELECT id, code, name, description FROM courses WHERE college_id <=> ? ORDER BY name",
+        `SELECT c.id, c.code, c.name, c.department_id, d.name AS department_name, c.description
+         FROM courses c LEFT JOIN departments d ON d.id = c.department_id
+         WHERE c.college_id <=> ? ORDER BY c.name`,
         [user.college_id],
       );
       return json(res, 200, { courses: rows });

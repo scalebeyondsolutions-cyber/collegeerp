@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, send } from "./api.js";
+import { courseLabel } from "./academic-labels.js";
 
 function ErrorText({ children }) {
   return children ? <div className="alert" role="alert">{children}</div> : null;
@@ -210,7 +211,7 @@ export function AllocationPage({ type }) {
         <Select label="Staff" value={form.staff_id} onChange={(value) => update("staff_id", value)} required options={staff.rows.map((row) => ({ value: row.id, label: `${row.first_name} ${row.last_name} (${row.employee_no})` }))} />
         <Select label="Academic Year" value={form.academic_year_id} onChange={(value) => update("academic_year_id", value)} required options={years.rows.map((row) => ({ value: row.id, label: `${row.name}${row.is_current ? " (Current)" : ""}` }))} />
         {semesterType && <>
-          <Select label="Course" value={form.course_id} onChange={(value) => update("course_id", value, { degree_id: "", year_id: "", semester_id: "" })} required options={courses.rows.map((row) => ({ value: row.id, label: row.name }))} />
+          <Select label="Course" value={form.course_id} onChange={(value) => update("course_id", value, { degree_id: "", year_id: "", semester_id: "" })} required options={courses.rows.map((row) => ({ value: row.id, label: courseLabel(row) }))} />
           <Select label="Degree" value={form.degree_id} onChange={(value) => update("degree_id", value, { year_id: "", semester_id: "" })} required options={degrees.rows.filter((row) => Number(row.course_id) === Number(form.course_id)).map((row) => ({ value: row.id, label: row.name }))} />
           <Select label="Year" value={form.year_id} onChange={(value) => update("year_id", value, { semester_id: "" })} required options={courseYears.rows.filter((row) => Number(row.course_id) === Number(form.course_id) && Number(row.degree_id) === Number(form.degree_id)).map((row) => ({ value: row.id, label: row.name }))} />
         </>}
@@ -735,7 +736,7 @@ export function ExamsPage() {
   const groups = useData("exams/groups", "groups");
   const exams = useData("exams", "exams");
   const academicYears = [...new Map(groups.rows.map((row) => [String(row.academic_year_id), { value: String(row.academic_year_id), label: row.academic_year }])).values()];
-  const courses = [...new Map(groups.rows.filter((row) => !form.academic_year_id || String(row.academic_year_id) === form.academic_year_id).map((row) => [String(row.course_id), { value: String(row.course_id), label: row.course_name }])).values()];
+  const courses = [...new Map(groups.rows.filter((row) => !form.academic_year_id || String(row.academic_year_id) === form.academic_year_id).map((row) => [String(row.course_id), { value: String(row.course_id), label: courseLabel({ course_name: row.course_name, department_name: row.course_department_name }) }])).values()];
   const degrees = [...new Map(groups.rows.filter((row) => (!form.academic_year_id || String(row.academic_year_id) === form.academic_year_id) && (!form.course_id || String(row.course_id) === form.course_id)).map((row) => [String(row.degree_id), { value: String(row.degree_id), label: row.degree_name }])).values()];
   const years = [...new Map(groups.rows.filter((row) => (!form.academic_year_id || String(row.academic_year_id) === form.academic_year_id) && (!form.course_id || String(row.course_id) === form.course_id) && (!form.degree_id || String(row.degree_id) === form.degree_id)).map((row) => [String(row.year_id), { value: String(row.year_id), label: row.year_name }])).values()];
   const semesters = [...new Map(groups.rows.filter((row) => (!form.academic_year_id || String(row.academic_year_id) === form.academic_year_id) && (!form.course_id || String(row.course_id) === form.course_id) && (!form.degree_id || String(row.degree_id) === form.degree_id) && (!form.year_id || String(row.year_id) === form.year_id)).map((row) => [String(row.semester_id), { value: String(row.semester_id), label: row.semester_name }])).values()];
